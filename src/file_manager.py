@@ -33,7 +33,7 @@ SUPPORTED_FILES = {
     },
 }
 
-
+# Fungsi untuk mengenali kategori dokumen berdasarkan ekstensi file, memvalidasi file, mengambil ekstensi yang didukung, dan mendapatkan informasi dasar dokumen.
 def get_file_category(file_path: str | Path) -> str:
     """
     Menentukan kategori dokumen berdasarkan ekstensi file.
@@ -51,7 +51,7 @@ def get_file_category(file_path: str | Path) -> str:
         "belum didukung."
     )
 
-
+# Fungsi untuk memvalidasi file, mengambil ekstensi yang didukung, dan mendapatkan informasi dasar dokumen.
 def validate_file(file_path: str | Path) -> Path:
     """
     Memastikan file tersedia dan formatnya didukung.
@@ -71,7 +71,7 @@ def validate_file(file_path: str | Path) -> Path:
 
     return file_path
 
-
+# Fungsi untuk mengambil ekstensi yang didukung dan mendapatkan informasi dasar dokumen.
 def get_supported_extensions() -> list[str]:
     """
     Mengambil seluruh ekstensi file yang didukung.
@@ -84,7 +84,7 @@ def get_supported_extensions() -> list[str]:
 
     return sorted(extensions)
 
-
+# Fungsi untuk mendapatkan informasi dasar dokumen.
 def get_file_information(file_path: str | Path) -> dict:
     """
     Mengambil informasi dasar dokumen.
