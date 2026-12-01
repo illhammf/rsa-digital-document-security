@@ -1,8 +1,9 @@
+
 import streamlit as st
 import tempfile
-from src.custom_style import load_custom_css
 
 from pathlib import Path
+from textwrap import dedent
 
 from src.rsa_manager import (
     generate_key_pair,
@@ -17,65 +18,387 @@ from src.decryption_service import decrypt_document
 
 from src.file_manager import (
     get_file_category,
-    get_file_information,
     get_supported_extensions,
 )
 
-
-# ==========================================
+# =========================================================
 # PAGE CONFIGURATION
-# ==========================================
+# =========================================================
 
 st.set_page_config(
     page_title="RSA Digital Document Security",
     page_icon="🔐",
     layout="wide",
+    initial_sidebar_state="expanded",
 )
 
-# untuk memuat file CSS kustom untuk mempercantik tampilan aplikasi Streamlit
+# =========================================================
+# CUSTOM CSS
+# =========================================================
+
+def load_custom_css():
+
+    css = """
+    <style>
+
+    /* GLOBAL */
+
+    .stApp {
+        background:
+            radial-gradient(
+                circle at 85% 0%,
+                rgba(14, 165, 233, 0.10),
+                transparent 32%
+            ),
+            #080F1C;
+    }
+
+    [data-testid="stHeader"] {
+        background: transparent;
+    }
+
+    .block-container {
+        max-width: 1450px;
+        padding-top: 2rem;
+        padding-bottom: 2rem;
+    }
+
+    h1, h2, h3 {
+        color: #F1F5F9 !important;
+        font-weight: 700 !important;
+    }
+
+    p, li {
+        color: #B8C7DC;
+    }
+
+    hr {
+        border-color: #24354D;
+    }
+
+    /* SIDEBAR */
+
+    [data-testid="stSidebar"] {
+        background: #0D1728;
+        border-right: 1px solid #223650;
+    }
+
+    [data-testid="stSidebar"] h1,
+    [data-testid="stSidebar"] h2,
+    [data-testid="stSidebar"] h3 {
+        color: #E5F0FF !important;
+    }
+
+    [data-testid="stSidebar"] .stMarkdown p {
+        font-size: 13px;
+    }
+
+    /* TABS */
+
+    button[data-baseweb="tab"] {
+        color: #94A3B8;
+        font-weight: 600;
+        padding: 14px 18px;
+    }
+
+    button[data-baseweb="tab"][aria-selected="true"] {
+        color: #38BDF8;
+    }
+
+    div[data-baseweb="tab-highlight"] {
+        background: #38BDF8;
+    }
+
+    /* BUTTONS */
+
+    .stButton > button,
+    .stDownloadButton > button {
+        border-radius: 10px;
+        min-height: 44px;
+        font-weight: 600;
+        transition: all 0.2s ease;
+    }
+
+    .stButton > button[kind="primary"] {
+        background: linear-gradient(
+            135deg,
+            #0284C7,
+            #2563EB
+        );
+        color: white;
+        border: none;
+    }
+
+    .stButton > button:hover,
+    .stDownloadButton > button:hover {
+        border-color: #38BDF8;
+        color: #7DD3FC;
+        transform: translateY(-1px);
+    }
+
+    /* INPUTS */
+
+    input, textarea {
+        border-radius: 9px !important;
+    }
+
+    [data-baseweb="select"] > div {
+        border-radius: 9px;
+    }
+
+    /* METRICS */
+
+    [data-testid="stMetric"] {
+        background: #111E31;
+        border: 1px solid #263B57;
+        border-radius: 14px;
+        padding: 18px;
+    }
+
+    [data-testid="stMetricLabel"] {
+        color: #94A3B8;
+    }
+
+    [data-testid="stMetricValue"] {
+        color: #7DD3FC;
+    }
+
+    /* FILE UPLOADER */
+
+    [data-testid="stFileUploader"] {
+        background: #111E31;
+        border: 1px dashed #2874A6;
+        border-radius: 14px;
+        padding: 14px;
+    }
+
+    /* ALERTS */
+
+    [data-testid="stAlert"] {
+        border-radius: 10px;
+    }
+
+    /* CUSTOM HERO */
+
+    .hero-card {
+        background: linear-gradient(
+            120deg,
+            #10243B,
+            #103653,
+            #10243B
+        );
+        border: 1px solid #245078;
+        border-radius: 20px;
+        padding: 32px;
+        margin-bottom: 25px;
+        position: relative;
+        overflow: hidden;
+    }
+
+    .hero-label {
+        color: #38BDF8;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 3px;
+        text-transform: uppercase;
+    }
+
+    .hero-title {
+        color: #F0F9FF;
+        font-size: 34px;
+        font-weight: 800;
+        margin-top: 15px;
+        line-height: 1.3;
+    }
+
+    .hero-description {
+        color: #B8C7DC;
+        font-size: 14px;
+        line-height: 1.8;
+        max-width: 700px;
+        margin-top: 10px;
+    }
+
+    .hero-badge {
+        display: inline-block;
+        background: rgba(34, 197, 94, 0.12);
+        color: #4ADE80;
+        border: 1px solid rgba(34, 197, 94, 0.3);
+        padding: 7px 13px;
+        border-radius: 30px;
+        font-size: 11px;
+        font-weight: 700;
+        margin-top: 20px;
+    }
+
+    /* SECTION CARDS */
+
+    .info-card {
+        background: #111E31;
+        border: 1px solid #263B57;
+        border-radius: 15px;
+        padding: 20px;
+        min-height: 145px;
+    }
+
+    .info-card-icon {
+        font-size: 25px;
+        margin-bottom: 12px;
+    }
+
+    .info-card-title {
+        color: #E5F0FF;
+        font-size: 16px;
+        font-weight: 700;
+        margin-bottom: 8px;
+    }
+
+    .info-card-description {
+        color: #94A3B8;
+        font-size: 12px;
+        line-height: 1.7;
+    }
+
+    /* PROCESS STEPS */
+
+    .process-card {
+        background: #111E31;
+        border: 1px solid #263B57;
+        border-radius: 13px;
+        padding: 17px;
+        min-height: 120px;
+    }
+
+    .process-number {
+        color: #38BDF8;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 1px;
+    }
+
+    .process-title {
+        color: #E5F0FF;
+        font-size: 14px;
+        font-weight: 700;
+        margin-top: 9px;
+    }
+
+    .process-description {
+        color: #94A3B8;
+        font-size: 11px;
+        line-height: 1.6;
+        margin-top: 6px;
+    }
+
+    /* FOOTER */
+
+    .app-footer {
+        background: #0D1728;
+        border: 1px solid #223650;
+        border-radius: 15px;
+        padding: 22px;
+        text-align: center;
+        margin-top: 25px;
+    }
+
+    .footer-title {
+        color: #7DD3FC;
+        font-size: 13px;
+        font-weight: 800;
+        letter-spacing: 2px;
+    }
+
+    .footer-name {
+        color: #F1F5F9;
+        font-size: 15px;
+        font-weight: 700;
+        margin-top: 12px;
+    }
+
+    .footer-detail {
+        color: #94A3B8;
+        font-size: 12px;
+        margin-top: 6px;
+    }
+
+    .footer-tech {
+        color: #64748B;
+        font-size: 11px;
+        margin-top: 16px;
+        line-height: 1.8;
+    }
+
+    </style>
+    """
+
+    st.markdown(dedent(css), unsafe_allow_html=True)
+
 load_custom_css()
 
+# =========================================================
+# HELPER COMPONENTS
+# =========================================================
 
-st.markdown(
-    """
-    <div class="hero-card">
-        <div class="hero-label">
-            DIGITAL SECURITY PLATFORM
+def render_html(content):
+
+    st.markdown(
+        dedent(content).strip(),
+        unsafe_allow_html=True,
+    )
+
+def render_footer():
+
+    render_html(
+        """
+        <div class="app-footer">
+
+            <div class="footer-title">
+                RSA DIGITAL DOCUMENT SECURITY
+            </div>
+
+            <div class="footer-name">
+                Ilham Firmansyah
+            </div>
+
+            <div class="footer-detail">
+                NIM: 20240801102
+            </div>
+
+            <div class="footer-detail">
+                Mata Kuliah: Kriptografi
+            </div>
+
+            <div class="footer-tech">
+                PYTHON · STREAMLIT · RSA-2048 · AES-256-GCM
+                <br>
+                Secure your files. Protect your information.
+            </div>
+
         </div>
+        """
+    )
 
-        <div class="hero-title">
-            🔐 RSA Digital Document Security
-        </div>
-
-        <div class="hero-description">
-            Secure your digital documents with
-            RSA-2048 and AES-256-GCM Hybrid Encryption.
-        </div>
-
-        <br>
-
-        <span class="security-badge">
-            ● Local Security Application
-        </span>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
-
-
-# ==========================================
+# =========================================================
 # SIDEBAR: KEY MANAGEMENT
-# ==========================================
+# =========================================================
 
 with st.sidebar:
-    st.header("🔑 Key Management")
+
+    st.markdown("## 🔐 RSA SECURITY")
+
+    st.caption("DIGITAL DOCUMENT PROTECTION")
+
+    st.divider()
+
+    st.markdown("### 🔑 Key Management")
 
     st.write(
-        "Buat pasangan RSA Public Key dan Private Key "
-        "sebelum menggunakan fitur enkripsi."
+        "Buat pasangan RSA Key untuk memulai "
+        "proses pengamanan dokumen."
     )
 
     with st.form("generate_keys_form"):
+
         new_password = st.text_input(
             "Password Private Key",
             type="password",
@@ -88,40 +411,120 @@ with st.sidebar:
         )
 
         generate_button = st.form_submit_button(
-            "Generate RSA Keys",
+            "⚡ Generate RSA Keys",
             use_container_width=True,
+            type="primary",
         )
 
     if generate_button:
+
         if len(new_password) < 8:
-            st.error("Password minimal harus 8 karakter.")
+
+            st.error(
+                "Password minimal harus 8 karakter."
+            )
 
         elif new_password != confirm_password:
-            st.error("Konfirmasi password tidak cocok.")
+
+            st.error(
+                "Konfirmasi password tidak cocok."
+            )
+
+        elif PRIVATE_KEY_PATH.exists() or PUBLIC_KEY_PATH.exists():
+
+            st.error(
+                "RSA Key sudah tersedia. "
+                "Pembuatan key baru dapat menimpa key lama. "
+                "Fitur multi-key akan kita tambahkan pada tahap berikutnya."
+            )
 
         else:
+
             try:
+
                 generate_key_pair(new_password)
 
-                st.success("Pasangan RSA Key berhasil dibuat!")
+                st.success(
+                    "RSA Key berhasil dibuat!"
+                )
 
             except Exception as error:
-                st.error(f"Gagal membuat RSA Key: {error}")
+
+                st.error(
+                    f"Gagal membuat RSA Key: {error}"
+                )
 
     st.divider()
 
-    if PUBLIC_KEY_PATH.exists() and PRIVATE_KEY_PATH.exists():
-        st.success("RSA Key tersedia")
+    st.markdown("### System Status")
 
-        st.caption("Public Key: tersedia")
-        st.caption("Private Key: tersedia dan dilindungi password")
+    if (
+        PUBLIC_KEY_PATH.exists()
+        and PRIVATE_KEY_PATH.exists()
+    ):
+
+        st.success("● RSA Key Available")
+
+        st.caption("Public Key: Available")
+
+        st.caption(
+            "Private Key: Password Protected"
+        )
+
     else:
-        st.warning("RSA Key belum tersedia.")
 
+        st.warning("● RSA Key Not Available")
 
-# ==========================================
-# MAIN TABS
-# ==========================================
+        st.caption(
+            "Buat RSA Key terlebih dahulu."
+        )
+
+    st.divider()
+
+    st.caption("SECURITY INFORMATION")
+
+    st.caption(
+        "RSA-2048 · AES-256-GCM"
+    )
+
+    st.caption(
+        "Hybrid Encryption Architecture"
+    )
+
+# =========================================================
+# HERO HEADER
+# =========================================================
+
+render_html(
+    """
+    <div class="hero-card">
+
+        <div class="hero-label">
+            DIGITAL SECURITY PLATFORM
+        </div>
+
+        <div class="hero-title">
+            🔐 RSA Digital Document Security
+        </div>
+
+        <div class="hero-description">
+            Lindungi dokumen digital menggunakan teknologi
+            Hybrid Encryption dengan kombinasi RSA-2048
+            dan AES-256-GCM.
+            Sederhana digunakan, kuat dalam perlindungan data.
+        </div>
+
+        <div class="hero-badge">
+            ● LOCAL SECURITY APPLICATION
+        </div>
+
+    </div>
+    """
+)
+
+# =========================================================
+# NAVIGATION TABS
+# =========================================================
 
 dashboard_tab, encrypt_tab, decrypt_tab = st.tabs(
     [
@@ -131,80 +534,219 @@ dashboard_tab, encrypt_tab, decrypt_tab = st.tabs(
     ]
 )
 
-
-# ==========================================
+# =========================================================
 # DASHBOARD
-# ==========================================
+# =========================================================
 
 with dashboard_tab:
 
-    st.subheader("Dashboard")
+    st.markdown("## Dashboard")
+
+    st.caption(
+        "Ringkasan sistem keamanan dokumen digital."
+    )
+
+    st.write("")
 
     col1, col2, col3 = st.columns(3)
 
     with col1:
-        st.metric("RSA Key", "2048 bit")
+
+        st.metric(
+            "RSA Algorithm",
+            "2048 bit",
+            help="Ukuran kunci RSA yang digunakan.",
+        )
 
     with col2:
-        st.metric("AES Key", "256 bit")
+
+        st.metric(
+            "AES Key",
+            "256 bit",
+            help="Ukuran kunci simetris untuk enkripsi dokumen.",
+        )
 
     with col3:
-        st.metric("AES Mode", "GCM")
 
-    st.divider()
+        st.metric(
+            "Encryption Mode",
+            "GCM",
+            help="Galois/Counter Mode dengan autentikasi.",
+        )
 
-    st.subheader("Tentang Aplikasi")
+    st.write("")
+
+    st.markdown("### 🛡️ Tentang Aplikasi")
 
     st.write(
         """
-        RSA Digital Document Security merupakan aplikasi
+        RSA Digital Document Security adalah aplikasi
         untuk mengamankan dokumen digital menggunakan
         kombinasi algoritma kriptografi asimetris dan simetris.
         """
     )
 
-    st.markdown(
-        """
-        **Algoritma yang digunakan:**
+    st.write("")
 
-        - **RSA-2048:** Mengamankan kunci AES menggunakan Public Key.
-        - **AES-256-GCM:** Mengenkripsi isi dokumen dan memverifikasi integritasnya.
-        - **RSA-OAEP-SHA256:** Mekanisme padding untuk proses RSA.
-        """
-    )
+    st.markdown("### ⚙️ Teknologi Kriptografi")
 
-    st.subheader("Jenis Dokumen yang Didukung")
-
-    col1, col2, col3, col4 = st.columns(4)
+    col1, col2, col3 = st.columns(3)
 
     with col1:
-        st.info("📄 Teks")
+
+        render_html(
+            """
+            <div class="info-card">
+                <div class="info-card-icon">🔐</div>
+                <div class="info-card-title">RSA-2048</div>
+                <div class="info-card-description">
+                    Mengamankan AES Key menggunakan
+                    pasangan Public Key dan Private Key.
+                </div>
+            </div>
+            """
+        )
 
     with col2:
-        st.info("🖼️ Gambar")
+
+        render_html(
+            """
+            <div class="info-card">
+                <div class="info-card-icon">⚡</div>
+                <div class="info-card-title">AES-256-GCM</div>
+                <div class="info-card-description">
+                    Mengenkripsi isi dokumen sekaligus
+                    memverifikasi integritas data.
+                </div>
+            </div>
+            """
+        )
 
     with col3:
-        st.info("🎵 Audio")
 
-    with col4:
-        st.info("🎬 Video")
+        render_html(
+            """
+            <div class="info-card">
+                <div class="info-card-icon">🔏</div>
+                <div class="info-card-title">RSA-OAEP-SHA256</div>
+                <div class="info-card-description">
+                    Mekanisme padding RSA untuk
+                    mengamankan AES Key.
+                </div>
+            </div>
+            """
+        )
 
-    st.caption(
-        "Format yang didukung dapat dilihat pada bagian Enkripsi Dokumen."
+    st.write("")
+
+    st.markdown("### 📂 Format Dokumen yang Didukung")
+
+    categories = [
+        ("📄", "Dokumen Teks", "TXT, PDF, DOCX, DOC"),
+        ("🖼️", "Gambar", "PNG, JPG, JPEG, BMP, WEBP"),
+        ("🎵", "Audio", "MP3, WAV, OGG, M4A, FLAC"),
+        ("🎬", "Video", "MP4, MOV, AVI, MKV, WEBM"),
+    ]
+
+    columns = st.columns(4)
+
+    for column, category in zip(columns, categories):
+
+        icon, title, description = category
+
+        with column:
+
+            render_html(
+                f"""
+                <div class="info-card">
+                    <div class="info-card-icon">{icon}</div>
+                    <div class="info-card-title">{title}</div>
+                    <div class="info-card-description">
+                        {description}
+                    </div>
+                </div>
+                """
+            )
+
+    st.write("")
+
+    st.markdown("### 🔄 Cara Kerja Hybrid Encryption")
+
+    process_columns = st.columns(4)
+
+    process_steps = [
+        (
+            "01",
+            "Upload File",
+            "Pilih dokumen digital yang akan diamankan.",
+        ),
+        (
+            "02",
+            "Generate AES Key",
+            "Sistem membuat AES Key secara acak.",
+        ),
+        (
+            "03",
+            "RSA Encryption",
+            "RSA mengamankan AES Key menggunakan Public Key.",
+        ),
+        (
+            "04",
+            "Secure Document",
+            "File terenkripsi disimpan dalam format .rsadoc.",
+        ),
+    ]
+
+    for column, step in zip(
+        process_columns,
+        process_steps,
+    ):
+
+        number, title, description = step
+
+        with column:
+
+            render_html(
+                f"""
+                <div class="process-card">
+                    <div class="process-number">
+                        STEP {number}
+                    </div>
+
+                    <div class="process-title">
+                        {title}
+                    </div>
+
+                    <div class="process-description">
+                        {description}
+                    </div>
+                </div>
+                """
+            )
+
+    st.write("")
+
+    st.info(
+        "Tips: Simpan file .rsadoc dan Private Key "
+        "yang sesuai. Keduanya diperlukan untuk "
+        "mengembalikan dokumen asli."
     )
 
-
-# ==========================================
-# ENCRYPTION
-# ==========================================
+# =========================================================
+# ENCRYPTION PAGE
+# =========================================================
 
 with encrypt_tab:
 
-    st.subheader("🔒 Enkripsi Dokumen")
+    st.markdown("## 🔒 Enkripsi Dokumen")
 
-    st.write(
-        "Pilih dokumen digital yang ingin diamankan."
+    st.caption(
+        "Amankan dokumen digital menggunakan Hybrid Encryption."
     )
+
+    st.write("")
+
+    st.markdown("### 1. Pilih Dokumen")
 
     supported_extensions = [
         extension.replace(".", "")
@@ -212,54 +754,83 @@ with encrypt_tab:
     ]
 
     uploaded_file = st.file_uploader(
-        "Upload Dokumen",
+        "Upload dokumen yang ingin dienkripsi",
         type=supported_extensions,
         key="encrypt_upload",
+        help="Pilih file teks, gambar, audio, atau video.",
     )
 
     if uploaded_file is not None:
 
-        st.write("### Informasi Dokumen")
+        file_category = get_file_category(
+            uploaded_file.name
+        )
 
-        file_category = get_file_category(uploaded_file.name)
+        file_size = uploaded_file.size
+
+        st.write("")
+
+        st.markdown("### 2. Informasi Dokumen")
 
         col1, col2, col3 = st.columns(3)
 
         with col1:
-            st.metric("Nama File", uploaded_file.name)
 
-        with col2:
-            st.metric("Kategori", file_category)
-
-        with col3:
             st.metric(
-                "Ukuran",
-                f"{uploaded_file.size / 1024:.2f} KB",
+                "Nama File",
+                uploaded_file.name,
             )
 
-        st.divider()
+        with col2:
+
+            st.metric(
+                "Kategori",
+                file_category,
+            )
+
+        with col3:
+
+            st.metric(
+                "Ukuran File",
+                f"{file_size / 1024:.2f} KB",
+            )
+
+        st.write("")
+
+        st.markdown("### 3. Proses Enkripsi")
 
         if not PUBLIC_KEY_PATH.exists():
+
             st.warning(
                 "Public Key belum tersedia. "
-                "Buat RSA Key terlebih dahulu melalui sidebar."
+                "Buat RSA Key melalui sidebar terlebih dahulu."
             )
 
         else:
+
+            st.info(
+                "Dokumen akan dienkripsi menggunakan "
+                "AES-256-GCM. AES Key kemudian diamankan "
+                "menggunakan RSA Public Key."
+            )
+
             if st.button(
-                "🔒 Enkripsi Dokumen",
+                "🔒 Mulai Enkripsi Dokumen",
                 use_container_width=True,
                 type="primary",
             ):
 
                 try:
+
                     public_key = load_public_key()
 
                     with tempfile.TemporaryDirectory() as temp_dir:
 
                         temp_path = Path(temp_dir)
 
-                        input_path = temp_path / uploaded_file.name
+                        input_path = (
+                            temp_path / uploaded_file.name
+                        )
 
                         output_path = (
                             temp_path /
@@ -270,7 +841,9 @@ with encrypt_tab:
                             uploaded_file.getvalue()
                         )
 
-                        with st.spinner("Sedang mengenkripsi dokumen..."):
+                        with st.spinner(
+                            "Sedang mengenkripsi dokumen..."
+                        ):
 
                             encrypt_document(
                                 input_path,
@@ -278,74 +851,115 @@ with encrypt_tab:
                                 public_key,
                             )
 
-                        encrypted_data = output_path.read_bytes()
+                        encrypted_data = (
+                            output_path.read_bytes()
+                        )
 
-                    st.success("Dokumen berhasil dienkripsi!")
+                    st.success(
+                        "Dokumen berhasil dienkripsi!"
+                    )
+
+                    st.markdown(
+                        "### 📦 Hasil Enkripsi"
+                    )
+
+                    st.write(
+                        "File terenkripsi siap diunduh."
+                    )
 
                     st.download_button(
-                        label="⬇️ Download File Terenkripsi",
+                        label="⬇️ Download File .rsadoc",
                         data=encrypted_data,
-                        file_name=f"{uploaded_file.name}.rsadoc",
+                        file_name=(
+                            f"{uploaded_file.name}.rsadoc"
+                        ),
                         mime="application/json",
                         use_container_width=True,
+                        type="primary",
                     )
 
                     st.info(
-                        "Simpan file hasil enkripsi dan pastikan "
-                        "Private Key yang sesuai tetap tersedia."
+                        "Simpan file .rsadoc dan pastikan "
+                        "Private Key pasangannya tetap tersedia."
                     )
 
                 except Exception as error:
+
                     st.error(
                         f"Proses enkripsi gagal: {error}"
                     )
 
-
-# ==========================================
-# DECRYPTION
-# ==========================================
+# =========================================================
+# DECRYPTION PAGE
+# =========================================================
 
 with decrypt_tab:
 
-    st.subheader("🔓 Dekripsi Dokumen")
+    st.markdown("## 🔓 Dekripsi Dokumen")
 
-    st.write(
-        "Upload file .rsadoc dan masukkan password "
-        "untuk membuka Private Key."
+    st.caption(
+        "Kembalikan dokumen terenkripsi menjadi file aslinya."
     )
+
+    st.write("")
+
+    st.markdown("### 1. Upload File Terenkripsi")
 
     encrypted_file = st.file_uploader(
-        "Upload File Terenkripsi",
+        "Pilih file .rsadoc",
         type=["rsadoc"],
         key="decrypt_upload",
+        help="Upload file hasil enkripsi dari aplikasi ini.",
     )
+
+    st.write("")
+
+    st.markdown("### 2. Autentikasi Private Key")
 
     private_key_password = st.text_input(
         "Password Private Key",
         type="password",
         key="decrypt_password",
+        help="Masukkan password yang digunakan ketika membuat RSA Key.",
     )
 
     if encrypted_file is not None:
 
+        st.success(
+            f"File terpilih: {encrypted_file.name}"
+        )
+
+        st.write("")
+
+        st.markdown("### 3. Proses Dekripsi")
+
         st.info(
-            f"File dipilih: {encrypted_file.name}"
+            "Pastikan file .rsadoc berasal dari pasangan "
+            "RSA Key yang sesuai."
         )
 
         if st.button(
-            "🔓 Dekripsi Dokumen",
+            "🔓 Mulai Dekripsi Dokumen",
             use_container_width=True,
             type="primary",
         ):
 
             if not private_key_password:
-                st.warning("Masukkan password Private Key terlebih dahulu.")
+
+                st.warning(
+                    "Masukkan password Private Key terlebih dahulu."
+                )
 
             elif not PRIVATE_KEY_PATH.exists():
-                st.error("Private Key tidak ditemukan.")
+
+                st.error(
+                    "Private Key tidak ditemukan."
+                )
 
             else:
+
                 try:
+
                     private_key = load_private_key(
                         private_key_password
                     )
@@ -358,13 +972,17 @@ with decrypt_tab:
                             temp_path / "uploaded.rsadoc"
                         )
 
-                        output_dir = temp_path / "decrypted"
+                        output_dir = (
+                            temp_path / "decrypted"
+                        )
 
                         encrypted_path.write_bytes(
                             encrypted_file.getvalue()
                         )
 
-                        with st.spinner("Sedang mendekripsi dokumen..."):
+                        with st.spinner(
+                            "Sedang mendekripsi dokumen..."
+                        ):
 
                             output_path = decrypt_document(
                                 encrypted_path,
@@ -372,12 +990,20 @@ with decrypt_tab:
                                 private_key,
                             )
 
-                        decrypted_data = output_path.read_bytes()
+                        decrypted_data = (
+                            output_path.read_bytes()
+                        )
 
-                        original_filename = output_path.name
+                        original_filename = (
+                            output_path.name
+                        )
 
                     st.success(
-                        "Dokumen berhasil didekripsi dan autentikasi berhasil!"
+                        "Dokumen berhasil didekripsi!"
+                    )
+
+                    st.markdown(
+                        "### 📄 Dokumen Berhasil Dipulihkan"
                     )
 
                     st.write(
@@ -390,29 +1016,25 @@ with decrypt_tab:
                         file_name=original_filename,
                         mime="application/octet-stream",
                         use_container_width=True,
+                        type="primary",
+                    )
+
+                    st.info(
+                        "Dokumen telah berhasil dipulihkan "
+                        "dan autentikasi AES-GCM berhasil."
                     )
 
                 except Exception:
+
                     st.error(
                         "Dekripsi gagal. Periksa password, "
                         "Private Key, dan kondisi file terenkripsi."
                     )
 
-
-# ==========================================
+# =========================================================
 # FOOTER
-# ==========================================
+# =========================================================
 
+st.divider()
 
-st.markdown(
-    """
-    <div class="app-footer">
-        RSA DIGITAL DOCUMENT SECURITY
-        <br>
-        Python · Streamlit · RSA-2048 · AES-256-GCM
-        <br>
-        Secure your files. Protect your information.
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+render_footer()
