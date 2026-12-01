@@ -32,6 +32,9 @@ st.set_page_config(
     layout="wide",
 )
 
+# untuk memuat file CSS kustom untuk mempercantik tampilan aplikasi Streamlit
+load_custom_css()
+
 st.title("🔐 RSA Digital Document Security")
 
 st.markdown(
