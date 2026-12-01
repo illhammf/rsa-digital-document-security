@@ -1,6 +1,28 @@
-
 import base64
 import json
+
+def get_encrypted_key_id(
+    encrypted_path: str | Path
+) -> str | None:
+    """
+    Mengambil identitas RSA Key dari paket terenkripsi.
+    """
+
+    encrypted_path = Path(encrypted_path)
+
+    if not encrypted_path.is_file():
+        raise FileNotFoundError(
+            "File terenkripsi tidak ditemukan."
+        )
+
+    package = json.loads(
+        encrypted_path.read_text(encoding="utf-8")
+    )
+
+    if package.get("version") != 1:
+        raise ValueError("Versi paket tidak didukung.")
+
+    return package.get("key_id")
 
 from pathlib import Path
 
