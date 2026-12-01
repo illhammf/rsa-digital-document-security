@@ -402,24 +402,16 @@ def render_footer():
 with st.sidebar:
 
     st.markdown("## 🔐 RSA SECURITY")
-
     st.caption("DIGITAL DOCUMENT PROTECTION")
-
     st.divider()
 
     st.markdown("### 🔑 Key Management")
-
-    st.write(
-        "Buat pasangan RSA Key untuk memulai "
-        "proses pengamanan dokumen."
-    )
 
     with st.form("generate_keys_form"):
 
         new_password = st.text_input(
             "Password Private Key",
             type="password",
-            help="Minimal 8 karakter.",
         )
 
         confirm_password = st.text_input(
@@ -428,7 +420,7 @@ with st.sidebar:
         )
 
         generate_button = st.form_submit_button(
-            "⚡ Generate RSA Keys",
+            "⚡ Generate New RSA Key",
             use_container_width=True,
             type="primary",
         )
@@ -436,77 +428,114 @@ with st.sidebar:
     if generate_button:
 
         if len(new_password) < 8:
-
-            st.error(
-                "Password minimal harus 8 karakter."
-            )
+            st.error("Password minimal 8 karakter.")
 
         elif new_password != confirm_password:
-
-            st.error(
-                "Konfirmasi password tidak cocok."
-            )
-
-        elif PRIVATE_KEY_PATH.exists() or PUBLIC_KEY_PATH.exists():
-
-            st.error(
-                "RSA Key sudah tersedia. "
-                "Pembuatan key baru dapat menimpa key lama. "
-                "Fitur multi-key akan kita tambahkan pada tahap berikutnya."
-            )
+            st.error("Konfirmasi password tidak cocok.")
 
         else:
-
             try:
-
-                generate_key_pair(new_password)
+                result = generate_managed_key_pair(
+                    new_password
+                )
 
                 st.success(
-                    "RSA Key berhasil dibuat!"
+                    f"RSA Key berhasil dibuat: {result['key_id']}"
                 )
+
+                st.rerun()
 
             except Exception as error:
-
-                st.error(
-                    f"Gagal membuat RSA Key: {error}"
-                )
+                st.error(f"Gagal membuat RSA Key: {error}")
 
     st.divider()
 
-    st.markdown("### System Status")
+    # KEY SELECTION
 
-    if (
-        PUBLIC_KEY_PATH.exists()
-        and PRIVATE_KEY_PATH.exists()
-    ):
+    st.markdown("### 🎯 Active RSA Key")
 
-        st.success("● RSA Key Available")
+    available_keys = list_key_pairs()
 
-        st.caption("Public Key: Available")
+    if available_keys:
 
-        st.caption(
-            "Private Key: Password Protected"
-        )
+        current_active = get_active_key_id()
+
+        key_options = [
+            item["key_id"]
+            for item in available_keys
+            if item["available"]
+        ]
+
+        if key_options:
+
+            selected_key = st.selectbox(
+                "Pilih key untuk enkripsi baru",
+                options=key_options,
+                index=(
+                    key_options.index(current_active)
+                    if current_active in key_options
+                    else 0
+                ),
+            )
+
+            if selected_key != current_active:
+
+                if st.button(
+                    "Set as Active Key",
+                    use_container_width=True,
+                ):
+
+                    set_active_key(selected_key)
+
+                    st.success("Active RSA Key berhasil diubah.")
+
+                    st.rerun()
+
+        else:
+            st.warning("Tidak ada pasangan RSA Key yang lengkap.")
 
     else:
-
-        st.warning("● RSA Key Not Available")
-
-        st.caption(
-            "Buat RSA Key terlebih dahulu."
-        )
+        st.warning("Belum ada RSA Key.")
 
     st.divider()
 
-    st.caption("SECURITY INFORMATION")
+    # KEY HISTORY
 
-    st.caption(
-        "RSA-2048 · AES-256-GCM"
-    )
+    st.markdown("### 📚 Key History")
 
-    st.caption(
-        "Hybrid Encryption Architecture"
-    )
+    if available_keys:
+
+        for index, item in enumerate(available_keys, start=1):
+
+            status = (
+                "🟢 ACTIVE"
+                if item["is_active"]
+                else "⚪ ARCHIVED"
+            )
+
+            with st.expander(
+                f"RSA Key #{index} — {status}"
+            ):
+
+                st.caption("Key ID")
+
+                st.code(item["key_id"])
+
+                st.caption("Fingerprint")
+
+                st.code(item["fingerprint"])
+
+                st.caption("Created At")
+
+                st.write(item["created_at"])
+
+                st.caption(
+                    "Private Key: tersimpan dan dilindungi password"
+                )
+
+    else:
+        st.info("Riwayat RSA Key masih kosong.")
+
 
 # =========================================================
 # HERO HEADER
