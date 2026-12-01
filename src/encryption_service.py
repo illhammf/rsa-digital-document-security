@@ -13,7 +13,8 @@ from src.aes_manager import generate_aes_key, encrypt_data
 def encrypt_document(
     input_path: str | Path,
     output_path: str | Path,
-    public_key
+    public_key,
+    key_id: str | None = None
 ) -> Path:
     """
     Mengenkripsi dokumen menggunakan AES-256-GCM.
