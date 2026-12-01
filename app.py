@@ -344,6 +344,14 @@ def load_custom_css():
 
 load_custom_css()
 
+# Migrasi RSA Key lama jika masih tersedia.
+try:
+    migrate_legacy_key()
+except Exception as error:
+    st.error(
+        f"Migrasi RSA Key lama gagal: {error}"
+    )
+
 # =========================================================
 # HELPER COMPONENTS
 # =========================================================
