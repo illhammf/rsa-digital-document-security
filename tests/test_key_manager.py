@@ -1,8 +1,24 @@
+
 from pathlib import Path
 import tempfile
 
+import pytest
+
 import src.key_manager as key_manager
 
+from src.key_manager import (
+    generate_key_pair,
+    list_key_pairs,
+    load_public_key,
+    load_private_key,
+    get_active_key_id,
+    set_active_key,
+)
+
+
+# =========================================================
+# ISOLATED TEST STORAGE
+# =========================================================
 
 @pytest.fixture(autouse=True)
 def isolated_key_storage(monkeypatch):
@@ -43,24 +59,20 @@ def isolated_key_storage(monkeypatch):
 
         yield
 
-import pytest
 
-from src.key_manager import (
-    generate_key_pair,
-    list_key_pairs,
-    load_public_key,
-    load_private_key,
-    get_active_key_id,
-    set_active_key,
-    calculate_fingerprint,
-)
-
+# =========================================================
+# TEST MULTIPLE RSA KEY GENERATION
+# =========================================================
 
 def test_generate_multiple_keys():
 
-    first = generate_key_pair("PasswordPertama123")
+    first = generate_key_pair(
+        "PasswordPertama123"
+    )
 
-    second = generate_key_pair("PasswordKedua123")
+    second = generate_key_pair(
+        "PasswordKedua123"
+    )
 
     keys = list_key_pairs()
 
@@ -71,9 +83,15 @@ def test_generate_multiple_keys():
     assert get_active_key_id() == second["key_id"]
 
 
+# =========================================================
+# TEST LOADING DIFFERENT KEYS
+# =========================================================
+
 def test_load_different_keys():
 
-    first = generate_key_pair("PasswordPertama123")
+    first = generate_key_pair(
+        "PasswordPertama123"
+    )
 
     public_key = load_public_key(
         first["key_id"]
@@ -89,20 +107,36 @@ def test_load_different_keys():
     assert private_key is not None
 
 
+# =========================================================
+# TEST SET ACTIVE KEY
+# =========================================================
+
 def test_set_active_key():
 
-    first = generate_key_pair("PasswordPertama123")
+    first = generate_key_pair(
+        "PasswordPertama123"
+    )
 
-    second = generate_key_pair("PasswordKedua123")
+    second = generate_key_pair(
+        "PasswordKedua123"
+    )
 
-    set_active_key(first["key_id"])
+    set_active_key(
+        first["key_id"]
+    )
 
     assert get_active_key_id() == first["key_id"]
 
 
+# =========================================================
+# TEST WRONG PASSWORD
+# =========================================================
+
 def test_wrong_password():
 
-    generated = generate_key_pair("PasswordBenar123")
+    generated = generate_key_pair(
+        "PasswordBenar123"
+    )
 
     with pytest.raises(ValueError):
 
@@ -112,8 +146,14 @@ def test_wrong_password():
         )
 
 
+# =========================================================
+# TEST INVALID KEY ID
+# =========================================================
+
 def test_invalid_key_id():
 
     with pytest.raises(ValueError):
 
-        load_public_key("invalid_key")
+        load_public_key(
+            "invalid_key"
+        )
