@@ -339,12 +339,12 @@ load_custom_css()
 # HELPER COMPONENTS
 # =========================================================
 
-def render_html(content):
 
-    st.markdown(
-        dedent(content).strip(),
-        unsafe_allow_html=True,
+def render_html(content):
+    st.html(
+        dedent(content).strip()
     )
+
 
 def render_footer():
 
