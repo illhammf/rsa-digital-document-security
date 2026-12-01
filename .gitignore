@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Virtual Environment
+.venv/
+venv/
+
+# Environment Variables
+.env
+.env.*
+
+# Private Keys
+keys/*
+!keys/.gitkeep
+
+# Generated Files
+encrypted_files/*
+!encrypted_files/.gitkeep
+
+decrypted_files/*
+!decrypted_files/.gitkeep
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE
+.vscode/
+.idea/
+
+# Operating System
+.DS_Store
+Thumbs.db
