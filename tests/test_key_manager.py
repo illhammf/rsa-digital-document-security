@@ -1,3 +1,48 @@
+from pathlib import Path
+import tempfile
+
+import src.key_manager as key_manager
+
+
+@pytest.fixture(autouse=True)
+def isolated_key_storage(monkeypatch):
+
+    with tempfile.TemporaryDirectory() as temp_dir:
+
+        root = Path(temp_dir)
+
+        monkeypatch.setattr(
+            key_manager,
+            "KEYS_DIR",
+            root / "keys"
+        )
+
+        monkeypatch.setattr(
+            key_manager,
+            "KEY_PAIRS_DIR",
+            root / "keys" / "key_pairs"
+        )
+
+        monkeypatch.setattr(
+            key_manager,
+            "REGISTRY_PATH",
+            root / "keys" / "key_registry.json"
+        )
+
+        monkeypatch.setattr(
+            key_manager,
+            "LEGACY_PRIVATE_KEY",
+            root / "keys" / "private_key.pem"
+        )
+
+        monkeypatch.setattr(
+            key_manager,
+            "LEGACY_PUBLIC_KEY",
+            root / "keys" / "public_key.pem"
+        )
+
+        yield
+
 import pytest
 
 from src.key_manager import (
