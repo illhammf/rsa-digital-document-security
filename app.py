@@ -35,16 +35,32 @@ st.set_page_config(
 # untuk memuat file CSS kustom untuk mempercantik tampilan aplikasi Streamlit
 load_custom_css()
 
-st.title("🔐 RSA Digital Document Security")
 
 st.markdown(
     """
-    Aplikasi keamanan dokumen digital menggunakan
-    **RSA-2048 dan AES-256-GCM** dengan metode Hybrid Encryption.
-    """
-)
+    <div class="hero-card">
+        <div class="hero-label">
+            DIGITAL SECURITY PLATFORM
+        </div>
 
-st.divider()
+        <div class="hero-title">
+            🔐 RSA Digital Document Security
+        </div>
+
+        <div class="hero-description">
+            Secure your digital documents with
+            RSA-2048 and AES-256-GCM Hybrid Encryption.
+        </div>
+
+        <br>
+
+        <span class="security-badge">
+            ● Local Security Application
+        </span>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 
 # ==========================================
