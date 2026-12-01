@@ -403,9 +403,16 @@ with decrypt_tab:
 # FOOTER
 # ==========================================
 
-st.divider()
 
-st.caption(
-    "RSA Digital Document Security | "
-    "Python • Streamlit • RSA-2048 • AES-256-GCM"
+st.markdown(
+    """
+    <div class="app-footer">
+        RSA DIGITAL DOCUMENT SECURITY
+        <br>
+        Python · Streamlit · RSA-2048 · AES-256-GCM
+        <br>
+        Secure your files. Protect your information.
+    </div>
+    """,
+    unsafe_allow_html=True,
 )
