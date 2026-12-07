@@ -998,6 +998,7 @@ with decrypt_tab:
             "RSA Key yang sesuai."
         )
 
+
         if st.button(
             "🔓 Mulai Dekripsi Dokumen",
             use_container_width=True,
@@ -1010,50 +1011,73 @@ with decrypt_tab:
                     "Masukkan password Private Key terlebih dahulu."
                 )
 
-            elif not PRIVATE_KEY_PATH.exists():
-
-                st.error(
-                    "Private Key tidak ditemukan."
-                )
-
             else:
 
                 try:
 
-                    # Membaca identitas RSA Key dari paket
-                    encrypted_key_id = get_encrypted_key_id(
-                        encrypted_path
-                    )
+                    with tempfile.TemporaryDirectory() as temp_dir:
 
-                    if not encrypted_key_id:
-                        raise ValueError(
-                            "File ini belum memiliki identitas RSA Key."
+                        temp_path = Path(temp_dir)
+
+                        # Membuat lokasi file sementara
+                        encrypted_path = (
+                            temp_path / "uploaded.rsadoc"
                         )
 
-                    # Memastikan RSA Key tersedia
-                    known_keys = {
-                        item["key_id"]
-                        for item in list_key_pairs()
-                    }
-
-                    if encrypted_key_id not in known_keys:
-                        raise ValueError(
-                            "RSA Key yang digunakan untuk mengenkripsi "
-                            "dokumen ini tidak ditemukan."
+                        output_dir = (
+                            temp_path / "decrypted"
                         )
 
-                    # Membaca Private Key yang sesuai
-                    private_key = load_managed_private_key(
-                        encrypted_key_id,
-                        private_key_password
-                    )
+                        # Menyimpan file upload
+                        encrypted_path.write_bytes(
+                            encrypted_file.getvalue()
+                        )
 
-                    # Proses dekripsi
-                    output_path = decrypt_document(
-                        encrypted_path,
-                        output_dir,
-                        private_key,
-                    )
+                        # Membaca identitas RSA Key
+                        encrypted_key_id = get_encrypted_key_id(
+                            encrypted_path
+                        )
+
+                        if not encrypted_key_id:
+
+                            raise ValueError(
+                                "File ini belum memiliki identitas RSA Key."
+                            )
+
+                        # Memeriksa ketersediaan RSA Key
+                        known_keys = {
+                            item["key_id"]
+                            for item in list_key_pairs()
+                            if item["available"]
+                        }
+
+                        if encrypted_key_id not in known_keys:
+
+                            raise ValueError(
+                                "RSA Key yang digunakan untuk "
+                                "mengenkripsi dokumen ini tidak ditemukan."
+                            )
+
+                        # Memuat Private Key yang sesuai
+                        private_key = load_managed_private_key(
+                            encrypted_key_id,
+                            private_key_password
+                        )
+
+                        # Proses dekripsi
+                        with st.spinner(
+                            "Sedang mendekripsi dokumen..."
+                        ):
+
+                            output_path = decrypt_document(
+                                encrypted_path,
+                                output_dir,
+                                private_key,
+                            )
+
+                        decrypted_data = output_path.read_bytes()
+
+                        original_filename = output_path.name
 
                     st.success(
                         "Dokumen berhasil didekripsi!"
@@ -1077,16 +1101,16 @@ with decrypt_tab:
                     )
 
                     st.info(
-                        "Dokumen telah berhasil dipulihkan "
+                        "Dokumen berhasil dipulihkan "
                         "dan autentikasi AES-GCM berhasil."
                     )
 
-                except Exception:
+                except Exception as error:
 
                     st.error(
-                        "Dekripsi gagal. Periksa password, "
-                        "Private Key, dan kondisi file terenkripsi."
+                        f"Dekripsi gagal: {error}"
                     )
+
 
 # =========================================================
 # FOOTER
