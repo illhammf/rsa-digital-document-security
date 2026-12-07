@@ -67,6 +67,19 @@ def load_registry() -> dict:
         if not isinstance(registry.get("keys"), list):
             raise ValueError("Daftar key tidak valid.")
 
+        changed = False
+        for item in registry["keys"]:
+            if not isinstance(item, dict):
+                raise ValueError("Item RSA Key tidak valid.")
+            if "is_archived" not in item:
+                item["is_archived"] = False
+                changed = True
+        if not changed and "version" not in registry:
+            registry["version"] = 1
+            changed = True
+        if changed:
+            save_registry(registry)
+
         return registry
 
     except (json.JSONDecodeError, OSError) as error:
@@ -172,6 +185,7 @@ def register_key(
     key_id: str,
     fingerprint: str,
     created_at: str,
+    set_as_active: bool = True,
 ):
     """
     Mendaftarkan pasangan RSA Key ke registry.
@@ -196,10 +210,12 @@ def register_key(
             "key_id": key_id,
             "fingerprint": fingerprint,
             "created_at": created_at,
+            "is_archived": False,
         }
     )
 
-    registry["active_key_id"] = key_id
+    if set_as_active or not registry.get("active_key_id"):
+        registry["active_key_id"] = key_id
 
     save_registry(registry)
 
@@ -208,7 +224,7 @@ def register_key(
 # GENERATE RSA KEY PAIR
 # =========================================================
 
-def generate_key_pair(password: str) -> dict:
+def generate_key_pair(password: str, set_as_active: bool = True) -> dict:
     """
     Membuat pasangan RSA-2048 baru.
 
@@ -283,6 +299,7 @@ def generate_key_pair(password: str) -> dict:
             key_id=key_id,
             fingerprint=fingerprint,
             created_at=created_at,
+            set_as_active=set_as_active,
         )
 
     except Exception:
@@ -386,6 +403,7 @@ def list_key_pairs() -> list[dict]:
                 "fingerprint": item["fingerprint"],
                 "created_at": item["created_at"],
                 "is_active": key_id == active_key_id,
+                "is_archived": bool(item.get("is_archived", False)),
                 "available": (
                     public_path.is_file()
                     and private_path.is_file()
@@ -430,6 +448,8 @@ def get_active_key_id():
         raise ValueError(
             "RSA Key aktif tidak terdaftar."
         )
+    if active_key.get("is_archived", False):
+        return None
 
     return active_key_id
 
@@ -459,6 +479,10 @@ def set_active_key(key_id: str):
         raise ValueError(
             "RSA Key tidak ditemukan dalam registry."
         )
+    if available_key.get("is_archived", False):
+        raise ValueError(
+            "RSA Key yang diarsipkan tidak dapat dijadikan Active Key."
+        )
 
     public_path, private_path = get_key_paths(
         key_id
@@ -472,6 +496,56 @@ def set_active_key(key_id: str):
 
     registry["active_key_id"] = key_id
 
+    save_registry(registry)
+
+
+def archive_key(key_id: str, replacement_active_key_id: str | None = None):
+    """Archive a key while keeping it available for existing documents."""
+    registry = load_registry()
+    target = next(
+        (item for item in registry["keys"] if item.get("key_id") == key_id),
+        None,
+    )
+    if target is None:
+        raise ValueError("RSA Key tidak ditemukan dalam registry.")
+
+    if registry.get("active_key_id") == key_id:
+        if not replacement_active_key_id or replacement_active_key_id == key_id:
+            raise ValueError("Pilih RSA Key aktif pengganti sebelum mengarsipkan.")
+        replacement = next(
+            (item for item in registry["keys"]
+             if item.get("key_id") == replacement_active_key_id),
+            None,
+        )
+        if replacement is None:
+            raise ValueError("RSA Key pengganti tidak ditemukan.")
+        if replacement.get("is_archived", False):
+            raise ValueError("RSA Key pengganti tidak boleh diarsipkan.")
+        public_path, private_path = get_key_paths(replacement_active_key_id)
+        if not public_path.is_file() or not private_path.is_file():
+            raise FileNotFoundError("Pasangan RSA Key pengganti tidak lengkap.")
+
+    target["is_archived"] = True
+    if registry.get("active_key_id") == key_id:
+        registry["active_key_id"] = replacement_active_key_id
+    save_registry(registry)
+
+
+def unarchive_key(key_id: str):
+    """Make an available key eligible for selection and decryption."""
+    registry = load_registry()
+    target = next(
+        (item for item in registry["keys"] if item.get("key_id") == key_id),
+        None,
+    )
+    if target is None:
+        raise ValueError("RSA Key tidak ditemukan dalam registry.")
+
+    public_path, private_path = get_key_paths(key_id)
+    if not public_path.is_file() or not private_path.is_file():
+        raise FileNotFoundError("Pasangan RSA Key tidak lengkap.")
+
+    target["is_archived"] = False
     save_registry(registry)
 
 
@@ -500,6 +574,8 @@ def delete_key_pair(key_id: str, replacement_active_key_id: str | None = None):
         )
         if replacement is None:
             raise ValueError("RSA Key pengganti tidak ditemukan.")
+        if replacement.get("is_archived", False):
+            raise ValueError("RSA Key pengganti tidak boleh diarsipkan.")
         public_path, private_path = get_key_paths(replacement_active_key_id)
         if not public_path.is_file() or not private_path.is_file():
             raise FileNotFoundError("Pasangan RSA Key pengganti tidak lengkap.")
@@ -587,12 +663,21 @@ def migrate_legacy_key():
                 "key_id": key_id,
                 "fingerprint": fingerprint,
                 "created_at": created_at,
+                "is_archived": False,
             }
         )
 
     if not registry.get("active_key_id"):
 
         registry["active_key_id"] = key_id
+
+    if REGISTRY_PATH.exists():
+        backup_path = REGISTRY_PATH.with_name(
+            f"{REGISTRY_PATH.stem}.pre-migration."
+            f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}.backup.json"
+        )
+        if not backup_path.exists():
+            shutil.copy2(REGISTRY_PATH, backup_path)
 
     save_registry(registry)
 

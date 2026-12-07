@@ -1,12 +1,17 @@
 
 from pathlib import Path
 import tempfile
+import json
 
 import pytest
 
 import src.key_manager as key_manager
 
+from src.encryption_service import encrypt_document
+from src.decryption_service import decrypt_document
+
 from src.key_manager import (
+    archive_key,
     generate_key_pair,
     list_key_pairs,
     load_public_key,
@@ -14,6 +19,7 @@ from src.key_manager import (
     get_active_key_id,
     set_active_key,
     delete_key_pair,
+    unarchive_key,
 )
 
 
@@ -180,3 +186,95 @@ def test_active_key_requires_replacement_before_delete():
 
     delete_key_pair(active["key_id"], replacement["key_id"])
     assert get_active_key_id() == replacement["key_id"]
+
+
+def test_archive_key_keeps_pair_available_for_decryption():
+    key = generate_key_pair("PasswordArsip123")
+    replacement = generate_key_pair("PasswordPengganti123")
+    set_active_key(replacement["key_id"])
+
+    archive_key(key["key_id"])
+
+    listed = next(
+        item for item in list_key_pairs()
+        if item["key_id"] == key["key_id"]
+    )
+    assert listed["is_archived"] is True
+    assert listed["available"] is True
+
+    private_key = load_private_key(
+        key["key_id"],
+        "PasswordArsip123",
+    )
+    public_key = load_public_key(key["key_id"])
+    assert private_key is not None
+    assert public_key is not None
+
+    unarchive_key(key["key_id"])
+    listed = next(
+        item for item in list_key_pairs()
+        if item["key_id"] == key["key_id"]
+    )
+    assert listed["is_archived"] is False
+
+
+def test_active_key_cannot_be_archived_without_replacement():
+    active = generate_key_pair("PasswordAktif123")
+    replacement = generate_key_pair("PasswordBaru123")
+
+    set_active_key(active["key_id"])
+
+    with pytest.raises(ValueError, match="pengganti"):
+        archive_key(active["key_id"])
+
+    archive_key(active["key_id"], replacement["key_id"])
+    assert get_active_key_id() == replacement["key_id"]
+
+
+def test_three_keys_decrypt_after_active_key_changes():
+    passwords = {
+        "A": "PasswordKeyA123",
+        "B": "PasswordKeyB123",
+        "C": "PasswordKeyC123",
+    }
+    generated = {
+        label: generate_key_pair(password)
+        for label, password in passwords.items()
+    }
+
+    with tempfile.TemporaryDirectory() as temp_dir:
+        root = Path(temp_dir)
+
+        packages = {}
+        for label, result in generated.items():
+            set_active_key(result["key_id"])
+            source = root / f"{label}.txt"
+            package = root / f"{label}.rsadoc"
+            source.write_text(f"Dokumen milik key {label}", encoding="utf-8")
+            encrypt_document(
+                source,
+                package,
+                load_public_key(result["key_id"]),
+                key_id=result["key_id"],
+            )
+            packages[label] = (package, result["key_id"])
+
+            metadata = json.loads(package.read_text(encoding="utf-8"))
+            assert metadata["key_id"] == result["key_id"]
+
+        set_active_key(generated["C"]["key_id"])
+
+        for label, (package, key_id) in packages.items():
+            private_key = load_private_key(
+                key_id,
+                passwords[label],
+            )
+            output_dir = root / f"hasil_{label}"
+            restored = decrypt_document(
+                package,
+                output_dir,
+                private_key,
+            )
+            assert restored.read_text(encoding="utf-8") == (
+                f"Dokumen milik key {label}"
+            )

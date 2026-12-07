@@ -13,6 +13,8 @@ venv/
 # Private Keys
 keys/*
 !keys/.gitkeep
+*.pem
+**/private_key.pem
 
 # Generated Files
 encrypted_files/*
