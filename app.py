@@ -903,6 +903,7 @@ with encrypt_tab:
                                 input_path,
                                 output_path,
                                 public_key,
+                                key_id=active_key_id,
                             )
 
                         encrypted_data = (
