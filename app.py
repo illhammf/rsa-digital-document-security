@@ -868,7 +868,15 @@ with encrypt_tab:
 
                 try:
 
-                    public_key = load_public_key()
+                    active_key_id = get_active_key_id()
+
+                    if not active_key_id:
+                        st.error("Belum ada RSA Key aktif.")
+                        st.stop()
+
+                    public_key = load_managed_public_key(
+                        active_key_id
+                    )
 
                     with tempfile.TemporaryDirectory() as temp_dir:
 
