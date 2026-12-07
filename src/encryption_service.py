@@ -62,6 +62,7 @@ def encrypt_document(
         "algorithm": "AES-256-GCM",
         
         "key_encryption": "RSA-OAEP-SHA256",
+        "key_id": key_id,
         "original_filename": input_path.name,
         "encrypted_aes_key": base64.b64encode(
             encrypted_aes_key
