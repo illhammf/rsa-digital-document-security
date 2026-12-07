@@ -25,6 +25,11 @@ from src.rsa_manager import (
 from src.encryption_service import encrypt_document
 from src.decryption_service import decrypt_document
 
+from src.decryption_service import (
+    decrypt_document,
+    get_encrypted_key_id,
+)
+
 from src.file_manager import (
     get_file_category,
     get_supported_extensions,
