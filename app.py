@@ -28,12 +28,43 @@ except Exception as error:
 
 pages = {
     "Workspace": [
-        st.Page(dashboard.render, title="Dashboard", icon=":material/grid_view:", default=True),
-        st.Page(key_management.render, title="Key Management", icon=":material/key:"),
-        st.Page(encrypt_document.render, title="Encrypt Document", icon=":material/lock:"),
-        st.Page(decrypt_document.render, title="Decrypt Document", icon=":material/no_encryption:"),
-        st.Page(activity_logs.render, title="Activity Logs", icon=":material/history:"),
-        st.Page(about.render, title="About", icon=":material/info:"),
+        st.Page(
+            dashboard.render,
+            title="Dashboard",
+            icon=":material/grid_view:",
+            url_path="dashboard",
+            default=True,
+        ),
+        st.Page(
+            key_management.render,
+            title="Key Management",
+            icon=":material/key:",
+            url_path="key-management",
+        ),
+        st.Page(
+            encrypt_document.render,
+            title="Encrypt Document",
+            icon=":material/lock:",
+            url_path="encrypt",
+        ),
+        st.Page(
+            decrypt_document.render,
+            title="Decrypt Document",
+            icon=":material/no_encryption:",
+            url_path="decrypt",
+        ),
+        st.Page(
+            activity_logs.render,
+            title="Activity Logs",
+            icon=":material/history:",
+            url_path="activity",
+        ),
+        st.Page(
+            about.render,
+            title="About",
+            icon=":material/info:",
+            url_path="about",
+        ),
     ]
 }
 
