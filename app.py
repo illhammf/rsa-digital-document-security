@@ -851,10 +851,12 @@ with encrypt_tab:
 
         st.markdown("### 3. Proses Enkripsi")
 
-        if not PUBLIC_KEY_PATH.exists():
+        # Key manager menyimpan key baru di keys/key_pairs; jangan
+        # menggantungkan enkripsi pada file legacy rsa_manager.py.
+        if not get_active_key_id():
 
             st.warning(
-                "Public Key belum tersedia. "
+                "Belum ada RSA Key aktif. "
                 "Buat RSA Key melalui sidebar terlebih dahulu."
             )
 
@@ -1039,29 +1041,37 @@ with decrypt_tab:
                             encrypted_path
                         )
 
-                        if not encrypted_key_id:
-
-                            raise ValueError(
-                                "File ini belum memiliki identitas RSA Key."
-                            )
-
                         # Memeriksa ketersediaan RSA Key
-                        known_keys = {
-                            item["key_id"]
-                            for item in list_key_pairs()
+                        available_keys = [
+                            item for item in list_key_pairs()
                             if item["available"]
-                        }
+                        ]
 
-                        if encrypted_key_id not in known_keys:
-
-                            raise ValueError(
-                                "RSA Key yang digunakan untuk "
-                                "mengenkripsi dokumen ini tidak ditemukan."
+                        # Paket baru selalu menentukan key secara eksplisit.
+                        # Paket lama tanpa key_id meminta pengguna memilihnya.
+                        if encrypted_key_id:
+                            selected_key_id = encrypted_key_id
+                            if selected_key_id not in {
+                                item["key_id"] for item in available_keys
+                            }:
+                                raise ValueError(
+                                    "RSA Key pada paket tidak ditemukan."
+                                )
+                        else:
+                            if not available_keys:
+                                raise ValueError(
+                                    "Paket lama tidak memiliki key_id dan "
+                                    "belum ada RSA Key yang tersedia."
+                                )
+                            selected_key_id = st.selectbox(
+                                "Paket lama: pilih RSA Key yang digunakan",
+                                options=[item["key_id"] for item in available_keys],
+                                key="legacy_decrypt_key_id",
                             )
 
                         # Memuat Private Key yang sesuai
                         private_key = load_managed_private_key(
-                            encrypted_key_id,
+                            selected_key_id,
                             private_key_password
                         )
 
