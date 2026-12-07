@@ -58,23 +58,31 @@ def encrypt_document(
 
     # Menyusun paket dokumen terenkripsi
     encrypted_package = {
-        "version": 1,
-        "algorithm": "AES-256-GCM",
-        
-        "key_encryption": "RSA-OAEP-SHA256",
-        "key_id": key_id,
-        "original_filename": input_path.name,
-        "encrypted_aes_key": base64.b64encode(
-            encrypted_aes_key
-        ).decode("ascii"),
-        "nonce": base64.b64encode(nonce).decode("ascii"),
-        "ciphertext": base64.b64encode(
-            ciphertext
-        ).decode("ascii"),
-        "authentication_tag": base64.b64encode(
-            tag
-        ).decode("ascii")
-    }
+    "version": 1,
+    "algorithm": "AES-256-GCM",
+    "key_encryption": "RSA-OAEP-SHA256",
+
+    # Identitas RSA Key yang digunakan
+    "key_id": key_id,
+
+    "original_filename": input_path.name,
+
+    "encrypted_aes_key": base64.b64encode(
+        encrypted_aes_key
+    ).decode("ascii"),
+
+    "nonce": base64.b64encode(
+        nonce
+    ).decode("ascii"),
+
+    "ciphertext": base64.b64encode(
+        ciphertext
+    ).decode("ascii"),
+
+    "authentication_tag": base64.b64encode(
+        tag
+    ).decode("ascii")
+}
 
     # Menyimpan paket dalam format JSON
     output_path.parent.mkdir(
