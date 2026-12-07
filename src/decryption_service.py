@@ -1,5 +1,18 @@
+
 import base64
 import json
+
+from pathlib import Path
+
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import padding
+
+from src.aes_manager import decrypt_data
+
+
+# =========================================================
+# READ ENCRYPTED KEY ID
+# =========================================================
 
 def get_encrypted_key_id(
     encrypted_path: str | Path
@@ -20,17 +33,16 @@ def get_encrypted_key_id(
     )
 
     if package.get("version") != 1:
-        raise ValueError("Versi paket tidak didukung.")
+        raise ValueError(
+            "Versi paket tidak didukung."
+        )
 
     return package.get("key_id")
 
-from pathlib import Path
 
-from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.asymmetric import padding
-
-from src.aes_manager import decrypt_data
-
+# =========================================================
+# DECRYPT DOCUMENT
+# =========================================================
 
 def decrypt_document(
     encrypted_path: str | Path,
@@ -56,15 +68,21 @@ def decrypt_document(
     )
 
     if package.get("version") != 1:
-        raise ValueError("Versi paket tidak didukung.")
+        raise ValueError(
+            "Versi paket tidak didukung."
+        )
 
     if package.get("algorithm") != "AES-256-GCM":
-        raise ValueError("Algoritma enkripsi tidak dikenali.")
+        raise ValueError(
+            "Algoritma enkripsi tidak dikenali."
+        )
 
     if package.get("key_encryption") != "RSA-OAEP-SHA256":
-        raise ValueError("Metode pengamanan kunci tidak dikenali.")
+        raise ValueError(
+            "Metode pengamanan kunci tidak dikenali."
+        )
 
-    # Mengambil kembali komponen paket
+    # Mengambil komponen paket
     encrypted_aes_key = base64.b64decode(
         package["encrypted_aes_key"],
         validate=True
@@ -85,17 +103,19 @@ def decrypt_document(
         validate=True
     )
 
-    # Membuka kunci AES menggunakan RSA Private Key
+    # Membuka AES Key menggunakan RSA Private Key
     aes_key = private_key.decrypt(
         encrypted_aes_key,
         padding.OAEP(
-            mgf=padding.MGF1(algorithm=hashes.SHA256()),
+            mgf=padding.MGF1(
+                algorithm=hashes.SHA256()
+            ),
             algorithm=hashes.SHA256(),
             label=None
         )
     )
 
-    # Mendekripsi isi dokumen menggunakan AES-GCM
+    # Dekripsi dokumen menggunakan AES-GCM
     plaintext = decrypt_data(
         nonce,
         ciphertext,
@@ -103,13 +123,15 @@ def decrypt_document(
         aes_key
     )
 
-    # Mengambil nama file saja untuk menghindari path traversal
+    # Mengambil nama file saja
     original_filename = Path(
         package["original_filename"]
     ).name
 
     if not original_filename:
-        raise ValueError("Nama dokumen tidak valid.")
+        raise ValueError(
+            "Nama dokumen tidak valid."
+        )
 
     output_dir.mkdir(
         parents=True,
