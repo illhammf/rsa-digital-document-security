@@ -1020,43 +1020,40 @@ with decrypt_tab:
 
                 try:
 
-                    private_key = load_private_key(
+                    # Membaca identitas RSA Key dari paket
+                    encrypted_key_id = get_encrypted_key_id(
+                        encrypted_path
+                    )
+
+                    if not encrypted_key_id:
+                        raise ValueError(
+                            "File ini belum memiliki identitas RSA Key."
+                        )
+
+                    # Memastikan RSA Key tersedia
+                    known_keys = {
+                        item["key_id"]
+                        for item in list_key_pairs()
+                    }
+
+                    if encrypted_key_id not in known_keys:
+                        raise ValueError(
+                            "RSA Key yang digunakan untuk mengenkripsi "
+                            "dokumen ini tidak ditemukan."
+                        )
+
+                    # Membaca Private Key yang sesuai
+                    private_key = load_managed_private_key(
+                        encrypted_key_id,
                         private_key_password
                     )
 
-                    with tempfile.TemporaryDirectory() as temp_dir:
-
-                        temp_path = Path(temp_dir)
-
-                        encrypted_path = (
-                            temp_path / "uploaded.rsadoc"
-                        )
-
-                        output_dir = (
-                            temp_path / "decrypted"
-                        )
-
-                        encrypted_path.write_bytes(
-                            encrypted_file.getvalue()
-                        )
-
-                        with st.spinner(
-                            "Sedang mendekripsi dokumen..."
-                        ):
-
-                            output_path = decrypt_document(
-                                encrypted_path,
-                                output_dir,
-                                private_key,
-                            )
-
-                        decrypted_data = (
-                            output_path.read_bytes()
-                        )
-
-                        original_filename = (
-                            output_path.name
-                        )
+                    # Proses dekripsi
+                    output_path = decrypt_document(
+                        encrypted_path,
+                        output_dir,
+                        private_key,
+                    )
 
                     st.success(
                         "Dokumen berhasil didekripsi!"
