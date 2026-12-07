@@ -13,6 +13,7 @@ from src.key_manager import ( # untuk mengelola RSA Key, termasuk pembuatan, pem
     load_private_key as load_managed_private_key,
     get_active_key_id,
     set_active_key,
+    delete_key_pair,
     migrate_legacy_key,
 )
 
@@ -541,6 +542,50 @@ with st.sidebar:
 
     else:
         st.info("Riwayat RSA Key masih kosong.")
+
+    if available_keys:
+        st.divider()
+        st.markdown("### Hapus RSA Key")
+        st.warning(
+            "Dokumen yang dienkripsi dengan key ini mungkin tidak dapat "
+            "didekripsi lagi. Aplikasi tidak dapat memastikan semua dokumen "
+            "yang bergantung pada key ini."
+        )
+        delete_options = [item["key_id"] for item in available_keys]
+        delete_key_id = st.selectbox(
+            "Pilih key yang akan dihapus",
+            options=delete_options,
+            key="delete_key_id",
+        )
+        current_active = get_active_key_id()
+        replacement_id = None
+        if delete_key_id == current_active:
+            replacements = [item for item in available_keys
+                            if item["key_id"] != delete_key_id]
+            if replacements:
+                replacement_id = st.selectbox(
+                    "Pilih Active Key pengganti",
+                    options=[item["key_id"] for item in replacements],
+                    key="replacement_active_key_id",
+                )
+            else:
+                st.info("Buat key lain sebelum menghapus Active Key ini.")
+        confirmed = st.checkbox(
+            "Saya paham penghapusan key dapat membuat dokumen lama tidak bisa dibuka.",
+            key="confirm_key_deletion",
+        )
+        if st.button(
+            "Hapus key yang dipilih",
+            disabled=not confirmed or (delete_key_id == current_active and not replacement_id),
+            type="secondary",
+            use_container_width=True,
+        ):
+            try:
+                delete_key_pair(delete_key_id, replacement_id)
+                st.success("RSA Key terpilih berhasil dihapus.")
+                st.rerun()
+            except Exception as error:
+                st.error(f"Key tidak dapat dihapus: {error}")
 
 
 # =========================================================

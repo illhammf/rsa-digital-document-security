@@ -13,6 +13,7 @@ from src.key_manager import (
     load_private_key,
     get_active_key_id,
     set_active_key,
+    delete_key_pair,
 )
 
 
@@ -157,3 +158,25 @@ def test_invalid_key_id():
         load_public_key(
             "invalid_key"
         )
+
+
+def test_delete_non_active_key():
+    first = generate_key_pair("PasswordPertama123")
+    second = generate_key_pair("PasswordKedua123")
+
+    delete_key_pair(first["key_id"])
+
+    assert [item["key_id"] for item in list_key_pairs()] == [second["key_id"]]
+    assert get_active_key_id() == second["key_id"]
+
+
+def test_active_key_requires_replacement_before_delete():
+    active = generate_key_pair("PasswordAktif123")
+    replacement = generate_key_pair("PasswordBaru123")
+    set_active_key(active["key_id"])
+
+    with pytest.raises(ValueError, match="pengganti"):
+        delete_key_pair(active["key_id"])
+
+    delete_key_pair(active["key_id"], replacement["key_id"])
+    assert get_active_key_id() == replacement["key_id"]

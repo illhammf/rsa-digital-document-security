@@ -475,6 +475,45 @@ def set_active_key(key_id: str):
     save_registry(registry)
 
 
+def delete_key_pair(key_id: str, replacement_active_key_id: str | None = None):
+    """Delete one explicitly selected key pair and registry entry.
+
+    Active keys must first be replaced with another available key. This
+    operation never touches encrypted/decrypted documents or legacy files.
+    """
+    registry = load_registry()
+    target = next(
+        (item for item in registry["keys"] if item.get("key_id") == key_id),
+        None,
+    )
+    if target is None:
+        raise ValueError("RSA Key tidak ditemukan dalam registry.")
+
+    active_key_id = registry.get("active_key_id")
+    if key_id == active_key_id:
+        if not replacement_active_key_id or replacement_active_key_id == key_id:
+            raise ValueError("Pilih RSA Key pengganti sebelum menghapus key aktif.")
+        replacement = next(
+            (item for item in registry["keys"]
+             if item.get("key_id") == replacement_active_key_id),
+            None,
+        )
+        if replacement is None:
+            raise ValueError("RSA Key pengganti tidak ditemukan.")
+        public_path, private_path = get_key_paths(replacement_active_key_id)
+        if not public_path.is_file() or not private_path.is_file():
+            raise FileNotFoundError("Pasangan RSA Key pengganti tidak lengkap.")
+
+    key_directory = get_key_directory(key_id)
+    if key_directory.exists():
+        shutil.rmtree(key_directory)
+
+    registry["keys"] = [item for item in registry["keys"] if item.get("key_id") != key_id]
+    if key_id == active_key_id:
+        registry["active_key_id"] = replacement_active_key_id
+    save_registry(registry)
+
+
 # =========================================================
 # LEGACY KEY MIGRATION
 # =========================================================
