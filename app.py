@@ -1,6 +1,11 @@
 import streamlit as st
 import tempfile
 
+from src.decryption_service import (
+    decrypt_document,
+    get_encrypted_key_id,
+)
+
 from src.key_manager import ( # untuk mengelola RSA Key, termasuk pembuatan, pemuatan, dan pengaturan kunci aktif
     generate_key_pair as generate_managed_key_pair,
     list_key_pairs,
@@ -25,10 +30,6 @@ from src.rsa_manager import (
 from src.encryption_service import encrypt_document
 from src.decryption_service import decrypt_document
 
-from src.decryption_service import (
-    decrypt_document,
-    get_encrypted_key_id,
-)
 
 from src.file_manager import (
     get_file_category,
