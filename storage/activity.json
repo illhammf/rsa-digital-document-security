@@ -2,6 +2,106 @@
     "version": 1,
     "activities": [
         {
+            "timestamp": "2026-12-08T03:33:26.012536+00:00",
+            "action": "document_encrypted",
+            "details": {
+                "key_id": "rsa_72BBCD6D345FCEA4",
+                "category": "Gambar",
+                "duration_seconds": 0.10751
+            }
+        },
+        {
+            "timestamp": "2026-12-08T03:32:24.560636+00:00",
+            "action": "rsa_key_deleted",
+            "details": {
+                "key_id": "rsa_3B388491048B8EB3"
+            }
+        },
+        {
+            "timestamp": "2026-12-08T03:32:13.683588+00:00",
+            "action": "rsa_key_deleted",
+            "details": {
+                "key_id": "rsa_72BBCD6D345FCEA4"
+            }
+        },
+        {
+            "timestamp": "2026-12-08T03:32:02.689716+00:00",
+            "action": "rsa_key_created",
+            "details": {
+                "key_id": "rsa_3B388491048B8EB3"
+            }
+        },
+        {
+            "timestamp": "2026-12-08T03:29:57.476717+00:00",
+            "action": "rsa_key_deleted",
+            "details": {
+                "key_id": "rsa_EFE64A3FEB791958"
+            }
+        },
+        {
+            "timestamp": "2026-12-08T03:29:51.430173+00:00",
+            "action": "rsa_key_deleted",
+            "details": {
+                "key_id": "rsa_E73D195E8D81C2B6"
+            }
+        },
+        {
+            "timestamp": "2026-12-08T03:29:47.002928+00:00",
+            "action": "rsa_key_deleted",
+            "details": {
+                "key_id": "rsa_A760B1B733739DB7"
+            }
+        },
+        {
+            "timestamp": "2026-12-08T03:29:41.269988+00:00",
+            "action": "rsa_key_deleted",
+            "details": {
+                "key_id": "rsa_B667572AE028E8A0"
+            }
+        },
+        {
+            "timestamp": "2026-12-08T03:29:36.292164+00:00",
+            "action": "rsa_key_deleted",
+            "details": {
+                "key_id": "rsa_179CD33F36F0C748"
+            }
+        },
+        {
+            "timestamp": "2026-12-08T03:29:25.664259+00:00",
+            "action": "rsa_key_deleted",
+            "details": {
+                "key_id": "rsa_EAB0DC407493FBE7"
+            }
+        },
+        {
+            "timestamp": "2026-12-08T03:29:06.382218+00:00",
+            "action": "rsa_key_deleted",
+            "details": {
+                "key_id": "rsa_72BBCD6D345FCEA4"
+            }
+        },
+        {
+            "timestamp": "2026-12-08T03:29:01.640305+00:00",
+            "action": "rsa_key_deleted",
+            "details": {
+                "key_id": "rsa_72BBCD6D345FCEA4"
+            }
+        },
+        {
+            "timestamp": "2026-12-08T03:28:57.538434+00:00",
+            "action": "rsa_key_deleted",
+            "details": {
+                "key_id": "rsa_72BBCD6D345FCEA4"
+            }
+        },
+        {
+            "timestamp": "2026-12-08T03:28:49.845265+00:00",
+            "action": "rsa_key_deleted",
+            "details": {
+                "key_id": "rsa_B0A3F149571511A6"
+            }
+        },
+        {
             "timestamp": "2026-12-08T02:58:40.332322+00:00",
             "action": "document_decrypted",
             "details": {

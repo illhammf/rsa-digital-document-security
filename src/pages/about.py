@@ -7,9 +7,16 @@ def render():
     render_page_header(
         "Information",
         "About",
-        "Informasi implementasi, batas keamanan, dan penggunaan aplikasi.",
+        "RSA Digital Document Security · Mata Kuliah Kriptografi",
     )
 
+    st.markdown("### Identitas")
+    identity1, identity2, identity3 = st.columns(3)
+    identity1.metric("Nama", "Ilham Firmansyah")
+    identity2.metric("NIM", "20240801102")
+    identity3.metric("Mata Kuliah", "Kriptografi")
+
+    st.write("")
     col1, col2 = st.columns(2)
     with col1:
         st.markdown(
