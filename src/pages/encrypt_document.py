@@ -6,13 +6,23 @@ from pathlib import Path
 import streamlit as st
 
 from src.encryption_service import encrypt_document
-from src.file_manager import get_file_category, get_supported_extensions
+from src.encryption_service import get_max_plaintext_size
+from src.file_manager import (
+    SUPPORTED_FILES,
+    get_file_category,
+    get_supported_extensions,
+)
 from src.key_manager import (
     get_active_key_id,
     list_key_pairs,
     load_public_key,
 )
 from src.services.activity_service import log_activity
+from src.services.document_limits import (
+    MAX_UPLOAD_SIZE_BYTES,
+    MAX_UPLOAD_SIZE_MB,
+    format_file_size,
+)
 from src.ui.components import render_page_header
 
 
@@ -43,21 +53,64 @@ def render():
         extension.replace(".", "")
         for extension in get_supported_extensions()
     ]
+    st.markdown("#### Format yang didukung")
+    format_columns = st.columns(4)
+    for column, (category_name, extensions) in zip(
+        format_columns,
+        SUPPORTED_FILES.items(),
+    ):
+        column.markdown(f"**{category_name}**")
+        column.caption(
+            " · ".join(
+                extension.lstrip(".").upper()
+                for extension in sorted(extensions)
+            )
+        )
+
     uploaded = st.file_uploader(
         "Pilih dokumen",
         type=supported,
         key="encrypt_document_upload",
+        max_upload_size=MAX_UPLOAD_SIZE_MB,
     )
 
     if uploaded is None:
-        st.caption("Format yang didukung: TXT, PDF, DOC, DOCX, gambar, audio, dan video.")
+        st.caption(f"Ukuran maksimum upload: {MAX_UPLOAD_SIZE_MB} MB.")
+        return
+
+    if uploaded.size > MAX_UPLOAD_SIZE_BYTES:
+        st.error(f"Ukuran file melebihi batas {MAX_UPLOAD_SIZE_MB} MB.")
         return
 
     category = get_file_category(uploaded.name)
     col1, col2, col3 = st.columns(3)
     col1.metric("Nama File", uploaded.name)
     col2.metric("Kategori", category)
-    col3.metric("Ukuran", f"{uploaded.size / 1024:.2f} KB")
+    col3.metric("Ukuran file asli", format_file_size(uploaded.size))
+
+    try:
+        public_key = load_public_key(selected_id)
+        max_plaintext_size = get_max_plaintext_size(
+            uploaded.name,
+            public_key,
+            selected_id,
+        )
+    except Exception as error:
+        st.error(f"Tidak dapat memeriksa RSA Key yang dipilih: {error}")
+        return
+
+    st.caption(
+        f"Batas upload berlaku untuk file asli dan paket .rsadoc. "
+        f"Agar hasil enkripsi bisa diunggah kembali, ukuran file asli "
+        f"maksimal {format_file_size(max_plaintext_size)} karena overhead Base64."
+    )
+    if uploaded.size > max_plaintext_size:
+        st.warning(
+            "File ini masih di bawah batas upload, tetapi terlalu besar "
+            "agar paket .rsadoc hasilnya tetap maksimal 10 MB. "
+            "Pilih file yang lebih kecil."
+        )
+        return
 
     st.write("")
     st.info("Satu AES Key acak baru akan dibuat untuk dokumen ini.")
@@ -69,7 +122,6 @@ def render():
     ):
         started_at = time.perf_counter()
         try:
-            public_key = load_public_key(selected_id)
             with tempfile.TemporaryDirectory() as temp_dir:
                 temp_path = Path(temp_dir)
                 input_path = temp_path / uploaded.name
@@ -95,6 +147,15 @@ def render():
                 },
             )
             st.success("Dokumen berhasil dienkripsi.")
+            size_col1, size_col2 = st.columns(2)
+            size_col1.metric(
+                "Ukuran file asli",
+                format_file_size(uploaded.size),
+            )
+            size_col2.metric(
+                "Ukuran paket .rsadoc",
+                format_file_size(len(encrypted_data)),
+            )
             st.metric("Waktu proses enkripsi", f"{duration_seconds:.3f} detik")
             st.download_button(
                 "Download .rsadoc",

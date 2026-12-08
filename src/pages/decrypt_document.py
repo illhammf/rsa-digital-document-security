@@ -5,9 +5,17 @@ from pathlib import Path
 
 import streamlit as st
 
-from src.decryption_service import decrypt_document, get_encrypted_key_id
+from src.decryption_service import (
+    decrypt_document,
+    get_encrypted_document_info,
+)
 from src.key_manager import list_key_pairs, load_private_key
 from src.services.activity_service import log_activity
+from src.services.document_limits import (
+    MAX_UPLOAD_SIZE_BYTES,
+    MAX_UPLOAD_SIZE_MB,
+    format_file_size,
+)
 from src.ui.components import render_page_header
 
 
@@ -22,10 +30,17 @@ def render():
         "Pilih file .rsadoc",
         type=["rsadoc"],
         key="decrypt_document_upload",
+        max_upload_size=MAX_UPLOAD_SIZE_MB,
     )
 
     if uploaded is None:
-        st.caption("Unggah paket terenkripsi yang dibuat oleh aplikasi ini.")
+        st.caption(
+            f"Ukuran maksimum upload: {MAX_UPLOAD_SIZE_MB} MB."
+        )
+        return
+
+    if uploaded.size > MAX_UPLOAD_SIZE_BYTES:
+        st.error(f"Ukuran file melebihi batas {MAX_UPLOAD_SIZE_MB} MB.")
         return
 
     password = st.text_input(
@@ -40,10 +55,35 @@ def render():
         encrypted_path.write_bytes(uploaded.getvalue())
 
         try:
-            key_id = get_encrypted_key_id(encrypted_path)
+            package_info = get_encrypted_document_info(encrypted_path)
         except Exception as error:
             st.error(f"Paket terenkripsi tidak valid: {error}")
             return
+
+    key_id = package_info["key_id"]
+    recorded_original_size = package_info["original_size_bytes"]
+    with st.container(border=True):
+        st.markdown("#### Informasi file")
+        info_col1, info_col2 = st.columns(2)
+        info_col1.metric(
+            "Ukuran paket .rsadoc",
+            format_file_size(uploaded.size),
+        )
+        info_col2.metric(
+            "Ukuran asli tercatat",
+            (
+                format_file_size(recorded_original_size)
+                if recorded_original_size is not None
+                else "Tidak tercatat"
+            ),
+        )
+        st.caption(
+            f"Nama file asli: {package_info['original_filename'] or 'Tidak tercatat'}"
+        )
+        st.caption(
+            "Ukuran asli tercatat berasal dari metadata paket; ukuran hasil "
+            "setelah dekripsi adalah ukuran aktual."
+        )
 
     available_keys = [
         item["key_id"]
@@ -109,6 +149,13 @@ def render():
                 },
             )
             st.success("Autentikasi AES-GCM berhasil. Dokumen dipulihkan.")
+            st.metric(
+                "Ukuran hasil dekripsi",
+                format_file_size(len(decrypted_data)),
+            )
+            st.caption(
+                "Ukuran hasil dekripsi adalah ukuran aktual file yang dipulihkan."
+            )
             st.metric("Waktu proses dekripsi", f"{duration_seconds:.3f} detik")
             st.download_button(
                 "Download Dokumen",

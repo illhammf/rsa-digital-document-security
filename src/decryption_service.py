@@ -8,6 +8,53 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding
 
 from src.aes_manager import decrypt_data
+from src.services.document_limits import MAX_UPLOAD_SIZE_BYTES
+
+
+def get_encrypted_document_info(
+    encrypted_path: str | Path,
+) -> dict:
+    encrypted_path = Path(encrypted_path)
+    if not encrypted_path.is_file():
+        raise FileNotFoundError("File terenkripsi tidak ditemukan.")
+    if encrypted_path.stat().st_size > MAX_UPLOAD_SIZE_BYTES:
+        raise ValueError("Ukuran file terenkripsi melebihi batas upload 10 MB.")
+
+    try:
+        package = json.loads(
+            encrypted_path.read_text(encoding="utf-8")
+        )
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise ValueError("Paket terenkripsi tidak valid.") from error
+
+    if not isinstance(package, dict):
+        raise ValueError("Paket terenkripsi tidak valid.")
+    if package.get("version") != 1:
+        raise ValueError("Versi paket tidak didukung.")
+
+    original_filename = package.get("original_filename")
+    if isinstance(original_filename, str):
+        original_filename = Path(original_filename).name
+    else:
+        original_filename = None
+
+    original_size = package.get("original_size_bytes")
+    if (
+        isinstance(original_size, bool)
+        or not isinstance(original_size, int)
+        or original_size < 0
+    ):
+        original_size = None
+
+    key_id = package.get("key_id")
+    if key_id is not None and not isinstance(key_id, str):
+        raise ValueError("Identitas RSA Key pada paket tidak valid.")
+
+    return {
+        "key_id": key_id,
+        "original_filename": original_filename,
+        "original_size_bytes": original_size,
+    }
 
 
 # =========================================================
@@ -21,23 +68,7 @@ def get_encrypted_key_id(
     Mengambil identitas RSA Key dari paket terenkripsi.
     """
 
-    encrypted_path = Path(encrypted_path)
-
-    if not encrypted_path.is_file():
-        raise FileNotFoundError(
-            "File terenkripsi tidak ditemukan."
-        )
-
-    package = json.loads(
-        encrypted_path.read_text(encoding="utf-8")
-    )
-
-    if package.get("version") != 1:
-        raise ValueError(
-            "Versi paket tidak didukung."
-        )
-
-    return package.get("key_id")
+    return get_encrypted_document_info(encrypted_path)["key_id"]
 
 
 # =========================================================
@@ -61,6 +92,9 @@ def decrypt_document(
         raise FileNotFoundError(
             f"File terenkripsi tidak ditemukan: {encrypted_path}"
         )
+
+    if encrypted_path.stat().st_size > MAX_UPLOAD_SIZE_BYTES:
+        raise ValueError("Ukuran file terenkripsi melebihi batas upload 10 MB.")
 
     # Membaca paket terenkripsi
     package = json.loads(
