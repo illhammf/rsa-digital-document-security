@@ -1,4 +1,5 @@
 import tempfile
+import time
 
 from pathlib import Path
 
@@ -74,13 +75,14 @@ def render():
     st.write("")
     if st.button(
         "Mulai Dekripsi",
-        use_container_width=True,
+        width="stretch",
         type="primary",
     ):
         if not password:
             st.warning("Masukkan password Private Key.")
             return
 
+        started_at = time.perf_counter()
         try:
             private_key = load_private_key(selected_id, password)
             with tempfile.TemporaryDirectory() as temp_dir:
@@ -98,19 +100,32 @@ def render():
                 decrypted_data = output_path.read_bytes()
                 original_name = output_path.name
 
+            duration_seconds = time.perf_counter() - started_at
             log_activity(
                 "document_decrypted",
-                {"key_id": selected_id},
+                {
+                    "key_id": selected_id,
+                    "duration_seconds": round(duration_seconds, 6),
+                },
             )
             st.success("Autentikasi AES-GCM berhasil. Dokumen dipulihkan.")
+            st.metric("Waktu proses dekripsi", f"{duration_seconds:.3f} detik")
             st.download_button(
                 "Download Dokumen",
                 data=decrypted_data,
                 file_name=original_name,
                 mime="application/octet-stream",
-                use_container_width=True,
+                width="stretch",
                 type="primary",
             )
         except Exception as error:
-            log_activity("operation_failed", {"operation": "document_decrypt"})
+            duration_seconds = time.perf_counter() - started_at
+            log_activity(
+                "operation_failed",
+                {
+                    "operation": "document_decrypt",
+                    "duration_seconds": round(duration_seconds, 6),
+                },
+            )
+            st.metric("Waktu proses hingga gagal", f"{duration_seconds:.3f} detik")
             st.error(f"Dekripsi gagal: {error}")

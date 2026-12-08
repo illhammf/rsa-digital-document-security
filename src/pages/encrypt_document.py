@@ -1,4 +1,5 @@
 import tempfile
+import time
 
 from pathlib import Path
 
@@ -63,9 +64,10 @@ def render():
 
     if st.button(
         "Mulai Enkripsi",
-        use_container_width=True,
+        width="stretch",
         type="primary",
     ):
+        started_at = time.perf_counter()
         try:
             public_key = load_public_key(selected_id)
             with tempfile.TemporaryDirectory() as temp_dir:
@@ -83,19 +85,33 @@ def render():
                     )
                 encrypted_data = output_path.read_bytes()
 
+            duration_seconds = time.perf_counter() - started_at
             log_activity(
                 "document_encrypted",
-                {"key_id": selected_id, "category": category},
+                {
+                    "key_id": selected_id,
+                    "category": category,
+                    "duration_seconds": round(duration_seconds, 6),
+                },
             )
             st.success("Dokumen berhasil dienkripsi.")
+            st.metric("Waktu proses enkripsi", f"{duration_seconds:.3f} detik")
             st.download_button(
                 "Download .rsadoc",
                 data=encrypted_data,
                 file_name=f"{uploaded.name}.rsadoc",
                 mime="application/json",
-                use_container_width=True,
+                width="stretch",
                 type="primary",
             )
         except Exception as error:
-            log_activity("operation_failed", {"operation": "document_encrypt"})
+            duration_seconds = time.perf_counter() - started_at
+            log_activity(
+                "operation_failed",
+                {
+                    "operation": "document_encrypt",
+                    "duration_seconds": round(duration_seconds, 6),
+                },
+            )
+            st.metric("Waktu proses hingga gagal", f"{duration_seconds:.3f} detik")
             st.error(f"Enkripsi gagal: {error}")

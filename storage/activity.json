@@ -1,4 +1,27 @@
 {
     "version": 1,
-    "activities": []
+    "activities": [
+        {
+            "timestamp": "2026-12-08T02:58:40.332322+00:00",
+            "action": "document_decrypted",
+            "details": {
+                "key_id": "rsa_EFE64A3FEB791958"
+            }
+        },
+        {
+            "timestamp": "2026-12-08T02:58:13.414336+00:00",
+            "action": "document_encrypted",
+            "details": {
+                "key_id": "rsa_EFE64A3FEB791958",
+                "category": "Gambar"
+            }
+        },
+        {
+            "timestamp": "2026-12-08T02:57:21.271255+00:00",
+            "action": "rsa_key_created",
+            "details": {
+                "key_id": "rsa_EFE64A3FEB791958"
+            }
+        }
+    ]
 }
