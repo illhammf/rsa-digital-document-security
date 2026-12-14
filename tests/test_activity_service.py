@@ -19,3 +19,21 @@ def test_activity_log_persists_operation_duration(tmp_path, monkeypatch):
 
     saved = json.loads(log_path.read_text(encoding="utf-8"))
     assert saved["activities"][0]["details"]["duration_seconds"] == 0.125
+
+
+def test_find_encryption_record_and_batch_results(tmp_path, monkeypatch):
+    monkeypatch.setattr(activity_service, "ACTIVITY_PATH", Path(tmp_path) / "activity.json")
+
+    activity_service.log_activities(
+        [
+            ("document_encrypted", {"package_id": "abc", "duration_seconds": 0.2}),
+            ("batch_completed", {"batch_id": "b1", "records": []}),
+        ]
+    )
+
+    activities = activity_service.get_activity()
+    assert [item["action"] for item in activities] == ["batch_completed", "document_encrypted"]
+    assert activity_service.find_encryption_record("abc")["duration_seconds"] == 0.2
+    assert activity_service.find_encryption_record("tidak-ada") is None
+    assert activity_service.get_batch_results()[0]["batch_id"] == "b1"
+    assert activity_service.get_activity_summary()["batches"] == 1

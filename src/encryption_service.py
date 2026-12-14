@@ -1,19 +1,100 @@
-
-import base64
+import hashlib
 import json
+import time
+import uuid
 
+from dataclasses import dataclass
 from pathlib import Path
 
-from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.asymmetric import padding
-
-from src.aes_manager import (
-    NONCE_SIZE,
-    TAG_SIZE,
-    generate_aes_key,
-    encrypt_data,
+from src.aes_manager import TAG_SIZE, encrypt_data, generate_aes_key
+from src.file_manager import get_file_category
+from src.package_format import (
+    ALGORITHM,
+    KEY_ENCRYPTION,
+    PACKAGE_FORMAT,
+    PACKAGE_VERSION,
+    b64encode,
+    build_associated_data,
+    oaep_padding,
 )
-from src.services.document_limits import MAX_UPLOAD_SIZE_BYTES
+from src.services.document_limits import (
+    MAX_FILE_SIZE_BYTES,
+    MAX_FILE_SIZE_MB,
+    MAX_PACKAGE_SIZE_BYTES,
+    MAX_PACKAGE_SIZE_MB,
+    utc_now_iso,
+)
+
+
+# Tahap enkripsi yang diukur waktunya (urutan = urutan proses)
+ENCRYPTION_STAGES = {
+    "read": "Baca file & hash SHA-256",
+    "aes_keygen": "Generate AES-256 key",
+    "aes_encrypt": "Enkripsi AES-256-GCM",
+    "rsa_wrap": "Enkripsi AES key (RSA-OAEP)",
+    "packaging": "Packaging Base64 + JSON",
+}
+
+_TIMESTAMP_PLACEHOLDER = "2000-01-01T00:00:00.000+00:00"
+
+
+@dataclass
+class EncryptionResult:
+    package: bytes
+    package_id: str
+    sha256: str
+    encrypted_at: str
+    category: str
+    stages: dict
+
+    @property
+    def total_seconds(self) -> float:
+        return sum(self.stages.values())
+
+
+def _clean_filename(filename: str) -> str:
+    name = Path(str(filename).replace("\\", "/")).name
+    if not name:
+        raise ValueError("Nama dokumen tidak valid.")
+    return name
+
+
+def _category_for(filename: str) -> str:
+    try:
+        return get_file_category(filename)
+    except ValueError:
+        return "Lainnya"
+
+
+def _metadata_bytes(sha256: str) -> bytes:
+    return json.dumps(
+        {"sha256": sha256},
+        separators=(",", ":"),
+    ).encode("ascii")
+
+
+def _serialize(package: dict) -> bytes:
+    return json.dumps(package, indent=4).encode("utf-8")
+
+
+def _build_package(
+    header: dict,
+    encrypted_aes_key: bytes,
+    nonce: bytes,
+    ciphertext: bytes,
+    tag: bytes,
+    metadata_nonce: bytes,
+    encrypted_metadata: bytes,
+) -> dict:
+    return {
+        **header,
+        "encrypted_aes_key": b64encode(encrypted_aes_key),
+        "nonce": b64encode(nonce),
+        "ciphertext": b64encode(ciphertext),
+        "authentication_tag": b64encode(tag),
+        "metadata_nonce": b64encode(metadata_nonce),
+        "encrypted_metadata": b64encode(encrypted_metadata),
+    }
 
 
 def estimate_encrypted_package_size(
@@ -22,66 +103,138 @@ def estimate_encrypted_package_size(
     public_key,
     key_id: str | None = None,
 ) -> int:
+    """Ukuran paket .rsadoc yang akan dihasilkan (tepat, dalam byte)."""
     if plaintext_size < 0:
         raise ValueError("Ukuran dokumen tidak boleh negatif.")
 
+    filename = _clean_filename(original_filename)
     encrypted_key_size = (public_key.key_size + 7) // 8
-    package_template = {
-        "version": 1,
-        "algorithm": "AES-256-GCM",
-        "key_encryption": "RSA-OAEP-SHA256",
+    header = {
+        "format": PACKAGE_FORMAT,
+        "version": PACKAGE_VERSION,
+        "package_id": "0" * 32,
+        "algorithm": ALGORITHM,
+        "key_encryption": KEY_ENCRYPTION,
         "key_id": key_id,
-        "original_filename": original_filename,
+        "original_filename": filename,
         "original_size_bytes": plaintext_size,
-        "encrypted_aes_key": base64.b64encode(
-            b"\0" * encrypted_key_size
-        ).decode("ascii"),
-        "nonce": base64.b64encode(b"\0" * NONCE_SIZE).decode("ascii"),
-        "ciphertext": "",
-        "authentication_tag": base64.b64encode(
-            b"\0" * TAG_SIZE
-        ).decode("ascii"),
+        "file_category": _category_for(filename),
+        "encrypted_at": _TIMESTAMP_PLACEHOLDER,
     }
-
-    fixed_size = len(
-        json.dumps(package_template, indent=4).encode("utf-8")
+    template = _build_package(
+        header,
+        encrypted_aes_key=b"\0" * encrypted_key_size,
+        nonce=b"\0" * 12,
+        ciphertext=b"",
+        tag=b"\0" * TAG_SIZE,
+        metadata_nonce=b"\0" * 12,
+        encrypted_metadata=b"\0" * (len(_metadata_bytes("0" * 64)) + TAG_SIZE),
     )
     encoded_ciphertext_size = 4 * ((plaintext_size + 2) // 3)
-    return fixed_size + encoded_ciphertext_size
+    return len(_serialize(template)) + encoded_ciphertext_size
 
 
-def get_max_plaintext_size(
-    original_filename: str,
+def encrypt_bytes(
+    plaintext: bytes,
+    filename: str,
     public_key,
     key_id: str | None = None,
-    package_limit: int = MAX_UPLOAD_SIZE_BYTES,
-) -> int:
-    """Find the largest plaintext that fits the JSON/Base64 package limit."""
-    low = 0
-    high = package_limit
-    while low < high:
-        middle = (low + high + 1) // 2
-        if estimate_encrypted_package_size(
-            middle,
-            original_filename,
-            public_key,
-            key_id,
-        ) <= package_limit:
-            low = middle
-        else:
-            high = middle - 1
-    return low
+) -> EncryptionResult:
+    """
+    Mengenkripsi isi dokumen (bytes) menjadi paket .rsadoc.
+
+    Alur hybrid encryption:
+    1. Hitung SHA-256 dokumen asli.
+    2. Buat AES-256 key acak untuk dokumen ini.
+    3. Enkripsi dokumen dengan AES-256-GCM (header sebagai AAD).
+    4. Enkripsi AES key dengan RSA Public Key (RSA-OAEP-SHA256).
+    5. Susun paket JSON + Base64.
+
+    Waktu setiap tahap dicatat di EncryptionResult.stages (detik).
+    """
+
+    filename = _clean_filename(filename)
+    if len(plaintext) > MAX_FILE_SIZE_BYTES:
+        raise ValueError(
+            f"Ukuran dokumen melebihi batas {MAX_FILE_SIZE_MB} MB."
+        )
+
+    stages = {}
+
+    started = time.perf_counter()
+    sha256 = hashlib.sha256(plaintext).hexdigest()
+    stages["read"] = time.perf_counter() - started
+
+    started = time.perf_counter()
+    aes_key = generate_aes_key()
+    stages["aes_keygen"] = time.perf_counter() - started
+
+    category = _category_for(filename)
+    encrypted_at = utc_now_iso()
+    header = {
+        "format": PACKAGE_FORMAT,
+        "version": PACKAGE_VERSION,
+        "package_id": uuid.uuid4().hex,
+        "algorithm": ALGORITHM,
+        "key_encryption": KEY_ENCRYPTION,
+        "key_id": key_id,
+        "original_filename": filename,
+        "original_size_bytes": len(plaintext),
+        "file_category": category,
+        "encrypted_at": encrypted_at,
+    }
+    associated_data = build_associated_data(header)
+
+    started = time.perf_counter()
+    nonce, ciphertext, tag = encrypt_data(plaintext, aes_key, associated_data)
+    metadata_nonce, metadata_ciphertext, metadata_tag = encrypt_data(
+        _metadata_bytes(sha256),
+        aes_key,
+        associated_data,
+    )
+    stages["aes_encrypt"] = time.perf_counter() - started
+
+    started = time.perf_counter()
+    encrypted_aes_key = public_key.encrypt(aes_key, oaep_padding())
+    stages["rsa_wrap"] = time.perf_counter() - started
+
+    started = time.perf_counter()
+    package = _serialize(
+        _build_package(
+            header,
+            encrypted_aes_key,
+            nonce,
+            ciphertext,
+            tag,
+            metadata_nonce,
+            metadata_ciphertext + metadata_tag,
+        )
+    )
+    stages["packaging"] = time.perf_counter() - started
+
+    if len(package) > MAX_PACKAGE_SIZE_BYTES:
+        raise ValueError(
+            f"Ukuran paket .rsadoc melebihi batas {MAX_PACKAGE_SIZE_MB} MB."
+        )
+
+    return EncryptionResult(
+        package=package,
+        package_id=header["package_id"],
+        sha256=sha256,
+        encrypted_at=encrypted_at,
+        category=category,
+        stages=stages,
+    )
 
 
 def encrypt_document(
     input_path: str | Path,
     output_path: str | Path,
     public_key,
-    key_id: str | None = None
+    key_id: str | None = None,
 ) -> Path:
     """
-    Mengenkripsi dokumen menggunakan AES-256-GCM.
-    Kunci AES diamankan menggunakan RSA-OAEP.
+    Mengenkripsi file di disk dan menyimpan paket .rsadoc.
     """
 
     input_path = Path(input_path)
@@ -92,20 +245,9 @@ def encrypt_document(
             f"Dokumen tidak ditemukan: {input_path}"
         )
 
-    input_size = input_path.stat().st_size
-    if input_size > MAX_UPLOAD_SIZE_BYTES:
-        raise ValueError("Ukuran dokumen melebihi batas upload 10 MB.")
-
-    estimated_package_size = estimate_encrypted_package_size(
-        input_size,
-        input_path.name,
-        public_key,
-        key_id,
-    )
-    if estimated_package_size > MAX_UPLOAD_SIZE_BYTES:
+    if input_path.stat().st_size > MAX_FILE_SIZE_BYTES:
         raise ValueError(
-            "Dokumen terlalu besar untuk menghasilkan paket .rsadoc "
-            "maksimal 10 MB. Gunakan file yang lebih kecil."
+            f"Ukuran dokumen melebihi batas {MAX_FILE_SIZE_MB} MB."
         )
 
     if input_path.resolve() == output_path.resolve():
@@ -113,69 +255,14 @@ def encrypt_document(
             "File output tidak boleh sama dengan file input."
         )
 
-    # Membaca seluruh isi dokumen sebagai bytes
-    plaintext = input_path.read_bytes()
-
-    # Membuat kunci AES acak
-    aes_key = generate_aes_key()
-
-    # Mengenkripsi isi dokumen dengan AES
-    nonce, ciphertext, tag = encrypt_data(
-        plaintext,
-        aes_key
+    result = encrypt_bytes(
+        input_path.read_bytes(),
+        input_path.name,
+        public_key,
+        key_id,
     )
 
-    # Mengamankan kunci AES menggunakan RSA Public Key
-    encrypted_aes_key = public_key.encrypt(
-        aes_key,
-        padding.OAEP(
-            mgf=padding.MGF1(algorithm=hashes.SHA256()),
-            algorithm=hashes.SHA256(),
-            label=None
-        )
-    )
-
-    # Menyusun paket dokumen terenkripsi
-    encrypted_package = {
-    "version": 1,
-    "algorithm": "AES-256-GCM",
-    "key_encryption": "RSA-OAEP-SHA256",
-
-    # Identitas RSA Key yang digunakan
-    "key_id": key_id,
-
-    "original_filename": input_path.name,
-    "original_size_bytes": len(plaintext),
-
-    "encrypted_aes_key": base64.b64encode(
-        encrypted_aes_key
-    ).decode("ascii"),
-
-    "nonce": base64.b64encode(
-        nonce
-    ).decode("ascii"),
-
-    "ciphertext": base64.b64encode(
-        ciphertext
-    ).decode("ascii"),
-
-    "authentication_tag": base64.b64encode(
-        tag
-    ).decode("ascii")
-}
-
-    # Menyimpan paket dalam format JSON
-    output_path.parent.mkdir(
-        parents=True,
-        exist_ok=True
-    )
-
-    serialized_package = json.dumps(encrypted_package, indent=4)
-    if len(serialized_package.encode("utf-8")) > MAX_UPLOAD_SIZE_BYTES:
-        raise ValueError(
-            "Ukuran paket .rsadoc melebihi batas upload 10 MB."
-        )
-
-    output_path.write_bytes(serialized_package.encode("utf-8"))
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_bytes(result.package)
 
     return output_path

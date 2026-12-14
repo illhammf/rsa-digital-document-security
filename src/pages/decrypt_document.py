@@ -1,366 +1,294 @@
-import tempfile
-import time
-import uuid
-
-from datetime import datetime, timezone
-from pathlib import Path
-
 import streamlit as st
 
-from src.decryption_service import (
-    decrypt_document,
-    get_encrypted_document_info,
-)
+from src.decryption_service import read_package_info
+from src.file_manager import get_file_format
 from src.key_manager import list_key_pairs, load_private_key
-from src.services.activity_service import log_activity
-from src.services.batch_report_service import (
-    create_batch_archive,
-    generate_batch_report_pdf,
-)
+from src.services.activity_service import find_encryption_record, log_activities
+from src.services.batch_service import BatchItem, run_decryption_batch
 from src.services.document_limits import (
     MAX_BATCH_FILES,
-    MAX_UPLOAD_SIZE_BYTES,
-    MAX_UPLOAD_SIZE_MB,
+    MAX_PACKAGE_SIZE_BYTES,
+    MAX_PACKAGE_SIZE_MB,
     format_file_size,
     format_local_timestamp,
+    utc_now_iso,
 )
-from src.ui.components import render_page_header
+from src.ui.components import (
+    empty_state,
+    info_card,
+    pipeline,
+    render_page_header,
+    section_heading,
+    stat_grid,
+)
+from src.ui.results import build_exports, render_batch_result
 
 
-def _clear_batch_result():
-    st.session_state.pop("decrypt_batch_result", None)
+UPLOADER_KEY = "decrypt_batch_upload"
+UPLOAD_TIMES_KEY = "decrypt_upload_times"
+PACKAGE_INFO_KEY = "decrypt_package_info"
+RESULT_KEY = "decrypt_batch_result"
 
 
-def _render_batch_result(result: dict):
-    records = result["records"]
-    succeeded = sum(1 for item in records if item["status"] == "success")
-    failed = len(records) - succeeded
+def _clear_result():
+    st.session_state.pop(RESULT_KEY, None)
 
-    st.markdown("### Hasil batch")
-    metric1, metric2, metric3 = st.columns(3)
-    metric1.metric("Jumlah file", len(records))
-    metric2.metric("Berhasil", succeeded)
-    metric3.metric("Gagal", failed)
 
-    display_rows = [
-        {
-            "File asli": item["filename"],
-            "Status": "Berhasil" if item["status"] == "success" else "Gagal",
-            "Ukuran .rsadoc": (
-                format_file_size(item["input_size_bytes"])
-                if item.get("input_size_bytes") is not None
-                else "-"
-            ),
-            "Ukuran hasil": (
-                format_file_size(item["output_size_bytes"])
-                if item.get("output_size_bytes") is not None
-                else "-"
-            ),
-            "Durasi": f"{item['duration_seconds']:.3f} detik",
-            "Waktu": format_local_timestamp(item["timestamp"]),
-        }
-        for item in records
-    ]
-    st.dataframe(
-        display_rows,
-        hide_index=True,
-        width="stretch",
-        alt="Hasil dekripsi per file, termasuk status, ukuran, durasi, dan waktu proses",
-    )
+def _track_uploads(files) -> tuple[dict, dict]:
+    """Catat waktu upload dan baca metadata paket sekali per file."""
+    times = st.session_state.setdefault(UPLOAD_TIMES_KEY, {})
+    infos = st.session_state.setdefault(PACKAGE_INFO_KEY, {})
+    now = utc_now_iso()
+    current = set()
+    for item in files:
+        current.add(item.file_id)
+        times.setdefault(item.file_id, now)
+        if item.file_id not in infos:
+            try:
+                infos[item.file_id] = {"info": read_package_info(item.getvalue()), "error": None}
+            except Exception as error:
+                infos[item.file_id] = {"info": None, "error": str(error) or type(error).__name__}
+    for store in (times, infos):
+        for file_id in list(store):
+            if file_id not in current:
+                del store[file_id]
+    return times, infos
 
-    if result["archive"]:
-        st.download_button(
-            "Download semua dokumen hasil (.zip)",
-            data=result["archive"],
-            file_name=f"decrypted_{result['batch_id']}.zip",
-            mime="application/zip",
-            key="download_decrypted_batch",
-            on_click="ignore",
-            width="stretch",
-            type="primary",
-        )
-    st.download_button(
-        "Download laporan batch (PDF)",
-        data=result["report"],
-        file_name=f"decryption_report_{result['batch_id']}.pdf",
-        mime="application/pdf",
-        key="download_decryption_report",
-        on_click="ignore",
-        width="stretch",
-    )
+
+def _log_batch(result: dict):
+    entries = []
+    for record in result["records"]:
+        if record["status"] == "success":
+            entries.append(
+                (
+                    "document_decrypted",
+                    {
+                        "batch_id": result["batch_id"],
+                        "filename": record["filename"],
+                        "status": "success",
+                        "key_id": record["key_id"],
+                        "package_id": record.get("package_id"),
+                        "integrity": record.get("integrity"),
+                        "input_size_bytes": record["input_size_bytes"],
+                        "output_size_bytes": record["output_size_bytes"],
+                        "duration_seconds": round(record["duration_seconds"], 6),
+                        "stages": {k: round(v, 6) for k, v in record["stages"].items()},
+                    },
+                )
+            )
+        else:
+            entries.append(
+                (
+                    "operation_failed",
+                    {
+                        "batch_id": result["batch_id"],
+                        "operation": "document_decrypt",
+                        "filename": record["filename"],
+                        "status": "failed",
+                        "error": record["error"],
+                        "key_id": record["key_id"],
+                        "input_size_bytes": record["input_size_bytes"],
+                        "duration_seconds": round(record["duration_seconds"], 6),
+                    },
+                )
+            )
+    entries.append(("batch_completed", result))
+    try:
+        log_activities(entries)
+    except OSError as error:
+        st.warning(f"Hasil dekripsi tidak dapat dicatat ke activity log: {error}")
 
 
 def render():
     render_page_header(
         "Recovery",
-        "Decrypt documents",
-        "Pulihkan hingga 10 paket .rsadoc sekaligus. Setiap file diproses "
-        "dengan RSA Key yang tercatat pada paket.",
+        "Dekripsi & verifikasi batch",
+        "Pulihkan hingga 10 paket .rsadoc sekaligus. Setiap paket dibuka dengan "
+        "RSA Key yang tercatat di dalamnya, lalu hasilnya diverifikasi: tag AES-GCM "
+        "dan hash SHA-256 harus identik dengan dokumen asli.",
+        highlight="verifikasi",
     )
-
-    uploaded_files = st.file_uploader(
-        "Pilih file .rsadoc",
-        type=["rsadoc"],
-        accept_multiple_files=True,
-        key="decrypt_batch_upload",
-        on_change=_clear_batch_result,
-        max_upload_size=MAX_UPLOAD_SIZE_MB,
-    )
-    if not uploaded_files:
-        st.caption(
-            f"Pilih maksimal {MAX_BATCH_FILES} file .rsadoc. Batas setiap "
-            f"file {MAX_UPLOAD_SIZE_MB} MB."
-        )
-        return
-
-    if len(uploaded_files) > MAX_BATCH_FILES:
-        st.error(f"Maksimal {MAX_BATCH_FILES} file untuk satu batch.")
-        return
-
-    oversized = [
-        item.name for item in uploaded_files
-        if item.size > MAX_UPLOAD_SIZE_BYTES
-    ]
-    if oversized:
-        st.error(
-            f"Setiap file harus berukuran maksimal {MAX_UPLOAD_SIZE_MB} MB: "
-            + ", ".join(oversized)
-        )
-        return
-
-    file_details = []
-    for uploaded in uploaded_files:
-        info = None
-        parse_error = None
-        try:
-            with tempfile.TemporaryDirectory() as temp_dir:
-                package_path = Path(temp_dir) / "uploaded.rsadoc"
-                package_path.write_bytes(uploaded.getvalue())
-                info = get_encrypted_document_info(package_path)
-        except Exception as error:
-            parse_error = str(error)
-        file_details.append(
-            {
-                "file": uploaded,
-                "info": info,
-                "parse_error": parse_error,
-            }
-        )
-
-    st.dataframe(
+    pipeline(
         [
-            {
-                "File paket": item["file"].name,
-                "Nama file asli": (
-                    item["info"]["original_filename"]
-                    if item["info"] and item["info"]["original_filename"]
-                    else "Metadata tidak tersedia"
-                ),
-                "Ukuran .rsadoc": format_file_size(item["file"].size),
-                "Ukuran asli tercatat": (
-                    format_file_size(item["info"]["original_size_bytes"])
-                    if item["info"]
-                    and item["info"]["original_size_bytes"] is not None
-                    else "Tidak tercatat"
-                ),
-            }
-            for item in file_details
-        ],
-        hide_index=True,
-        width="stretch",
-        alt="Daftar paket .rsadoc, nama dokumen asli, dan ukuran file",
+            ("Upload .rsadoc", "Metadata & waktu upload dibaca"),
+            ("Private Key", "Dibuka sekali dengan password"),
+            ("RSA-OAEP", "AES key dibuka kembali"),
+            ("AES-256-GCM", "Dekripsi + cek tag integritas"),
+            ("SHA-256", "Hasil = dokumen asli?"),
+        ]
     )
 
-    available_keys = [
-        item["key_id"]
-        for item in list_key_pairs()
-        if item["available"]
-    ]
-    selected_keys = {}
-    for index, item in enumerate(file_details):
-        uploaded = item["file"]
-        info = item["info"]
-        if item["parse_error"]:
-            st.error(
-                f"{uploaded.name}: paket tidak valid ({item['parse_error']})."
-            )
-            continue
+    left, right = st.columns([1.7, 1], gap="large")
+    with right:
+        info_card(
+            "Batas & keamanan",
+            f"Maks. <b>{MAX_BATCH_FILES} paket</b> per batch, <b>{MAX_PACKAGE_SIZE_MB} MB</b> "
+            "per paket (dokumen 10 MB menjadi paket +-13.4 MB). Paket yang diubah "
+            "walau satu karakter, termasuk nama file di dalamnya, akan ditolak.",
+        )
+    with left:
+        section_heading("01", "Upload paket .rsadoc")
+        uploaded_files = st.file_uploader(
+            "Pilih file .rsadoc",
+            type=["rsadoc"],
+            accept_multiple_files=True,
+            key=UPLOADER_KEY,
+            on_change=_clear_result,
+            max_upload_size=MAX_PACKAGE_SIZE_MB,
+            label_visibility="collapsed",
+        )
 
-        key_id = info["key_id"]
-        if key_id:
-            if key_id not in available_keys:
-                item["parse_error"] = (
-                    f"RSA Key pada paket tidak tersedia: {key_id}"
-                )
-                st.error(f"{uploaded.name}: {item['parse_error']}.")
-                continue
-            selected_keys[index] = key_id
-            st.caption(f"{uploaded.name} → RSA Key `{key_id}`")
-        else:
-            st.warning(
-                f"{uploaded.name} adalah paket lama tanpa key_id. "
-                "Pilih key yang digunakan secara manual."
-            )
-            if available_keys:
-                selected_keys[index] = st.selectbox(
-                    f"RSA Key untuk {uploaded.name}",
-                    options=available_keys,
-                    key=f"legacy_decrypt_key_{index}",
-                )
-
-    password_by_key = {}
-    required_keys = sorted(set(selected_keys.values()))
-    if required_keys:
-        st.markdown("#### Password Private Key")
-        for key_id in required_keys:
-            password_by_key[key_id] = st.text_input(
-                f"Password untuk {key_id}",
-                type="password",
-                key=f"batch_decrypt_password_{key_id}",
-            )
-    elif not all(item["parse_error"] for item in file_details):
-        st.warning("Tidak ada RSA Key yang tersedia untuk dekripsi.")
+    if not uploaded_files:
+        st.session_state.pop(UPLOAD_TIMES_KEY, None)
+        st.session_state.pop(PACKAGE_INFO_KEY, None)
+        empty_state(
+            "Belum ada paket dipilih",
+            f"Pilih hingga {MAX_BATCH_FILES} file .rsadoc hasil enkripsi aplikasi ini.",
+        )
         return
 
-    st.caption(
-        "Ukuran asli tercatat adalah metadata paket. Ukuran setelah dekripsi "
-        "dihitung dari file hasil yang benar-benar dipulihkan."
+    upload_times, infos = _track_uploads(uploaded_files)
+    available_keys = {item["key_id"] for item in list_key_pairs() if item["available"]}
+    batch_files = uploaded_files[:MAX_BATCH_FILES]
+
+    section_heading("02", "Antrian paket", "Metadata dibaca dari header paket sebelum dekripsi.")
+    queue_rows = []
+    required_keys = set()
+    legacy_positions = []
+    for position, item in enumerate(uploaded_files):
+        meta = infos.get(item.file_id, {})
+        info = meta.get("info")
+        if position >= MAX_BATCH_FILES:
+            status = f"❌ Melebihi {MAX_BATCH_FILES} file"
+        elif item.size > MAX_PACKAGE_SIZE_BYTES:
+            status = f"❌ Lebih dari {MAX_PACKAGE_SIZE_MB} MB"
+        elif not info:
+            status = f"❌ Paket rusak: {meta.get('error')}"
+        elif info["key_id"] and info["key_id"] not in available_keys:
+            status = "❌ RSA Key tidak tersedia"
+        elif not info["key_id"]:
+            status = "⚠️ Paket lama: pilih key"
+            legacy_positions.append(position)
+        else:
+            status = "✅ Siap"
+            required_keys.add(info["key_id"])
+        queue_rows.append(
+            {
+                "No": position + 1,
+                "File paket": item.name,
+                "Nama file asli": info["original_filename"] if info else "-",
+                "Format": get_file_format(info["original_filename"]) if info else "-",
+                "Ukuran .rsadoc": format_file_size(item.size),
+                "Ukuran asli": (
+                    format_file_size(info["original_size_bytes"])
+                    if info and info["original_size_bytes"] is not None else "-"
+                ),
+                "Dienkripsi pada": format_local_timestamp(info.get("encrypted_at")) if info else "-",
+                "Waktu upload": format_local_timestamp(upload_times.get(item.file_id)),
+                "RSA Key": (info or {}).get("key_id") or "-",
+                "Versi": f"v{info['version']}" if info else "-",
+                "Status": status,
+            }
+        )
+
+    ready_count = sum(1 for row in queue_rows if row["Status"].startswith("✅"))
+    stat_grid(
+        [
+            {"label": "Paket dipilih", "value": len(uploaded_files), "tone": "accent",
+             "hint": f"maks. {MAX_BATCH_FILES} per batch"},
+            {"label": "Siap didekripsi", "value": ready_count, "tone": "good"},
+            {"label": "Bermasalah", "value": len(uploaded_files) - ready_count - len(legacy_positions),
+             "tone": "bad" if len(uploaded_files) - ready_count - len(legacy_positions) else "info"},
+            {"label": "Total ukuran paket",
+             "value": format_file_size(sum(item.size for item in uploaded_files)), "tone": "violet"},
+            {"label": "RSA Key dibutuhkan", "value": len(required_keys) or "-", "tone": "info"},
+        ]
     )
+    st.dataframe(queue_rows, hide_index=True, width="stretch")
+    if len(uploaded_files) > MAX_BATCH_FILES:
+        st.warning(f"Hanya {MAX_BATCH_FILES} paket pertama yang akan diproses.")
+
+    manual_keys = {}
+    if legacy_positions and available_keys:
+        st.info("Paket lama (v1) tidak menyimpan key_id. Pilih RSA Key yang dipakai saat enkripsi.")
+        for position in legacy_positions:
+            if position >= MAX_BATCH_FILES:
+                continue
+            manual_keys[position] = st.selectbox(
+                f"RSA Key untuk {uploaded_files[position].name}",
+                options=sorted(available_keys),
+                key=f"legacy_decrypt_key_{uploaded_files[position].file_id}",
+            )
+        required_keys.update(manual_keys.values())
+
+    passwords = {}
+    if required_keys:
+        section_heading("03", "Password Private Key",
+                        "Private Key disimpan terenkripsi. Masukkan password tiap key yang dibutuhkan.")
+        columns = st.columns(min(len(required_keys), 2))
+        for position, key_id in enumerate(sorted(required_keys)):
+            with columns[position % len(columns)]:
+                passwords[key_id] = st.text_input(
+                    f"Password untuk {key_id}",
+                    type="password",
+                    key=f"batch_decrypt_password_{key_id}",
+                )
+
+    missing_password = [key_id for key_id in required_keys if not passwords.get(key_id)]
+    if missing_password:
+        st.caption("Isi password untuk semua RSA Key di atas agar tombol dekripsi aktif.")
 
     if st.button(
-        f"Dekripsi {len(file_details)} file",
-        width="stretch",
+        f"Dekripsi {len(batch_files)} paket sekarang",
         type="primary",
+        width="stretch",
+        icon=":material/lock_open:",
+        disabled=not required_keys or bool(missing_password),
         key="start_decrypt_batch",
     ):
-        batch_id = uuid.uuid4().hex[:12]
-        records = []
-        decrypted_outputs = []
-        progress = st.progress(0, text="Menyiapkan batch...")
-
-        for index, item in enumerate(file_details):
-            uploaded = item["file"]
-            started_at = time.perf_counter()
-            selected_id = selected_keys.get(index)
-            timestamp = datetime.now(timezone.utc).isoformat()
-            try:
-                if item["parse_error"]:
-                    raise ValueError(item["parse_error"])
-                if not selected_id:
-                    raise ValueError("RSA Key untuk file ini belum dipilih.")
-                if not password_by_key.get(selected_id):
-                    raise ValueError(
-                        f"Masukkan password Private Key untuk {selected_id}."
-                    )
-
-                private_key = load_private_key(
-                    selected_id,
-                    password_by_key[selected_id],
-                )
-                with tempfile.TemporaryDirectory() as temp_dir:
-                    temp_path = Path(temp_dir)
-                    package_path = temp_path / "uploaded.rsadoc"
-                    output_dir = temp_path / "decrypted"
-                    package_path.write_bytes(uploaded.getvalue())
-                    with st.spinner(f"Mendekripsi {uploaded.name}..."):
-                        output_path = decrypt_document(
-                            package_path,
-                            output_dir,
-                            private_key,
-                        )
-                    decrypted_data = output_path.read_bytes()
-                    original_name = output_path.name
-
-                duration = time.perf_counter() - started_at
-                timestamp = datetime.now(timezone.utc).isoformat()
-                record = {
-                    "filename": original_name,
-                    "status": "success",
-                    "timestamp": timestamp,
-                    "input_size_bytes": uploaded.size,
-                    "output_size_bytes": len(decrypted_data),
-                    "duration_seconds": duration,
-                    "key_id": selected_id,
-                }
-                records.append(record)
-                decrypted_outputs.append((original_name, decrypted_data))
-                try:
-                    log_activity(
-                        "document_decrypted",
-                        {
-                            "batch_id": batch_id,
-                            "filename": original_name,
-                            "status": "success",
-                            "key_id": selected_id,
-                            "input_size_bytes": uploaded.size,
-                            "output_size_bytes": len(decrypted_data),
-                            "duration_seconds": round(duration, 6),
-                        },
-                    )
-                except OSError as log_error:
-                    st.warning(f"Hasil dekripsi tercatat, tetapi log gagal: {log_error}")
-                st.success(f"Berhasil didekripsi: {uploaded.name}")
-            except Exception as error:
-                duration = time.perf_counter() - started_at
-                records.append(
-                    {
-                        "filename": (
-                            item["info"]["original_filename"]
-                            if item["info"] and item["info"]["original_filename"]
-                            else uploaded.name
-                        ),
-                        "status": "failed",
-                        "timestamp": datetime.now(timezone.utc).isoformat(),
-                        "input_size_bytes": uploaded.size,
-                        "output_size_bytes": None,
-                        "duration_seconds": duration,
-                        "key_id": selected_id,
-                    }
-                )
-                try:
-                    log_activity(
-                        "operation_failed",
-                        {
-                            "batch_id": batch_id,
-                            "operation": "document_decrypt",
-                            "filename": uploaded.name,
-                            "status": "failed",
-                            "key_id": selected_id,
-                            "input_size_bytes": uploaded.size,
-                            "duration_seconds": round(duration, 6),
-                        },
-                    )
-                except OSError as log_error:
-                    st.warning(f"Log kegagalan tidak dapat disimpan: {log_error}")
-                st.error(f"Gagal mendekripsi {uploaded.name}: {error}")
-
-            progress.progress(
-                (index + 1) / len(file_details),
-                text=f"Selesai {index + 1} dari {len(file_details)} file",
+        items = [
+            BatchItem(
+                name=item.name,
+                size=item.size,
+                uploaded_at=upload_times.get(item.file_id) or utc_now_iso(),
+                read=item.getvalue,
             )
+            for item in batch_files
+        ]
+        with st.status(f"Mendekripsi {len(items)} paket...", expanded=True) as status:
+            progress = st.progress(0.0)
 
-        result = {
-            "batch_id": batch_id,
-            "records": records,
-            "archive": create_batch_archive(decrypted_outputs)
-            if decrypted_outputs
-            else None,
-            "report": generate_batch_report_pdf(
-                batch_id,
-                "Dekripsi",
-                records,
-            ),
-            "signature": tuple(
-                (item["file"].name, item["file"].size)
-                for item in file_details
-            ),
-        }
-        st.session_state["decrypt_batch_result"] = result
+            def on_progress(done, total, record):
+                icon = "✅" if record["status"] == "success" else "❌"
+                detail = (
+                    f"{record['duration_seconds'] * 1000:.2f} ms · integritas "
+                    + ("terverifikasi" if record.get("integrity") == "verified" else "tag valid")
+                    if record["status"] == "success"
+                    else record["error"]
+                )
+                st.write(f"{icon} {record['filename']} — {detail}")
+                progress.progress(done / total, text=f"{done} dari {total} paket selesai")
 
-    result = st.session_state.get("decrypt_batch_result")
-    current_signature = tuple(
-        (item["file"].name, item["file"].size)
-        for item in file_details
-    )
-    if result and result["signature"] == current_signature:
-        _render_batch_result(result)
+            result, outputs = run_decryption_batch(
+                items,
+                passwords,
+                load_private_key,
+                manual_keys=manual_keys,
+                encryption_lookup=find_encryption_record,
+                on_progress=on_progress,
+                available_keys=available_keys,
+            )
+            st.write("Menyusun laporan PDF, CSV, dan arsip ZIP...")
+            exports = build_exports(result, outputs)
+            _log_batch(result)
+            ok = sum(1 for r in result["records"] if r["status"] == "success")
+            status.update(
+                label=f"Selesai: {ok} dari {len(items)} paket berhasil didekripsi",
+                state="complete" if ok == len(items) else "error",
+                expanded=False,
+            )
+        st.session_state[RESULT_KEY] = {"result": result, "exports": exports}
+
+    stored = st.session_state.get(RESULT_KEY)
+    if stored:
+        render_batch_result(stored["result"], stored["exports"], key_prefix="decrypt")

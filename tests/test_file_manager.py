@@ -28,7 +28,7 @@ class TestFileManager(unittest.TestCase):
 
     def test_text_category(self):
         file_path = self.create_file("dokumen.txt")
-        self.assertEqual(get_file_category(file_path), "Teks")
+        self.assertEqual(get_file_category(file_path), "Dokumen")
 
     def test_image_category(self):
         file_path = self.create_file("foto.png")
@@ -60,7 +60,7 @@ class TestFileManager(unittest.TestCase):
         information = get_file_information(file_path)
 
         self.assertEqual(information["filename"], "dokumen.pdf")
-        self.assertEqual(information["category"], "Teks")
+        self.assertEqual(information["category"], "Dokumen")
         self.assertGreater(information["size_bytes"], 0)
 
     def test_supported_extensions(self):

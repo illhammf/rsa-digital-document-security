@@ -1,14 +1,19 @@
-
 from pathlib import Path
 
 
 # Kategori dokumen dan ekstensi yang didukung
 SUPPORTED_FILES = {
-    "Teks": {
+    "Dokumen": {
         ".txt",
         ".pdf",
-        ".docx",
         ".doc",
+        ".docx",
+        ".xls",
+        ".xlsx",
+        ".ppt",
+        ".pptx",
+        ".csv",
+        ".rtf",
     },
     "Gambar": {
         ".png",
@@ -16,6 +21,7 @@ SUPPORTED_FILES = {
         ".jpeg",
         ".bmp",
         ".webp",
+        ".gif",
     },
     "Audio": {
         ".mp3",
@@ -33,14 +39,13 @@ SUPPORTED_FILES = {
     },
 }
 
-# Fungsi untuk mengenali kategori dokumen berdasarkan ekstensi file, memvalidasi file, mengambil ekstensi yang didukung, dan mendapatkan informasi dasar dokumen.
+
 def get_file_category(file_path: str | Path) -> str:
     """
     Menentukan kategori dokumen berdasarkan ekstensi file.
     """
 
-    file_path = Path(file_path)
-    extension = file_path.suffix.lower()
+    extension = Path(file_path).suffix.lower()
 
     for category, extensions in SUPPORTED_FILES.items():
         if extension in extensions:
@@ -51,7 +56,16 @@ def get_file_category(file_path: str | Path) -> str:
         "belum didukung."
     )
 
-# Fungsi untuk memvalidasi file, mengambil ekstensi yang didukung, dan mendapatkan informasi dasar dokumen.
+
+def get_file_format(file_path: str | Path) -> str:
+    """
+    Label format singkat, misalnya 'PDF' atau 'MP4'.
+    """
+
+    extension = Path(file_path).suffix.lower().lstrip(".")
+    return extension.upper() or "-"
+
+
 def validate_file(file_path: str | Path) -> Path:
     """
     Memastikan file tersedia dan formatnya didukung.
@@ -71,7 +85,7 @@ def validate_file(file_path: str | Path) -> Path:
 
     return file_path
 
-# Fungsi untuk mengambil ekstensi yang didukung dan mendapatkan informasi dasar dokumen.
+
 def get_supported_extensions() -> list[str]:
     """
     Mengambil seluruh ekstensi file yang didukung.
@@ -84,18 +98,20 @@ def get_supported_extensions() -> list[str]:
 
     return sorted(extensions)
 
-# Fungsi untuk mendapatkan informasi dasar dokumen.
+
 def get_file_information(file_path: str | Path) -> dict:
     """
     Mengambil informasi dasar dokumen.
     """
 
     file_path = validate_file(file_path)
+    size_bytes = file_path.stat().st_size
 
     return {
         "filename": file_path.name,
         "extension": file_path.suffix.lower(),
+        "format": get_file_format(file_path),
         "category": get_file_category(file_path),
-        "size_bytes": file_path.stat().st_size,
-        "size_kb": round(file_path.stat().st_size / 1024, 2),
+        "size_bytes": size_bytes,
+        "size_kb": round(size_bytes / 1024, 2),
     }

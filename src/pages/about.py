@@ -1,6 +1,11 @@
 import streamlit as st
 
-from src.ui.components import render_page_header
+from src.services.document_limits import (
+    MAX_BATCH_FILES,
+    MAX_FILE_SIZE_MB,
+    MAX_PACKAGE_SIZE_MB,
+)
+from src.ui.components import render_page_header, section_heading, stat_grid
 
 
 def render():
@@ -10,47 +15,50 @@ def render():
         "RSA Digital Document Security · Mata Kuliah Kriptografi",
     )
 
-    st.markdown("### Identitas")
-    identity1, identity2, identity3 = st.columns(3)
-    identity1.metric("Nama", "Ilham Firmansyah")
-    identity2.metric("NIM", "20240801102")
-    identity3.metric("Mata Kuliah", "Kriptografi")
+    stat_grid(
+        [
+            {"label": "Nama", "value": "Ilham Firmansyah", "tone": "accent"},
+            {"label": "NIM", "value": "20240801102", "tone": "violet"},
+            {"label": "Mata Kuliah", "value": "Kriptografi", "tone": "info"},
+        ]
+    )
 
-    st.write("")
-    col1, col2 = st.columns(2)
+    col1, col2 = st.columns(2, gap="large")
     with col1:
+        section_heading(None, "Implementasi")
         st.markdown(
             """
-            ### Implementasi
-            - RSA-2048
-            - RSA-OAEP dengan SHA-256
-            - AES-256-GCM
-            - 96-bit nonce acak
-            - Private Key PEM dilindungi password
-            """
+- **RSA-2048** dengan padding **OAEP-SHA256** untuk mengunci AES key
+- **AES-256-GCM** dengan nonce acak 96-bit untuk isi dokumen
+- Header paket (nama file, ukuran, key ID, waktu) diautentikasi sebagai **AAD**
+- **SHA-256** dokumen asli disimpan terenkripsi untuk verifikasi setelah dekripsi
+- Private Key PEM (PKCS#8) dilindungi password
+- Multi-key: generate, aktifkan, arsipkan, hapus
+"""
         )
     with col2:
+        section_heading(None, "Batas aplikasi")
         st.markdown(
-            """
-            ### Batas Aplikasi
-            - AES-GCM menyediakan kerahasiaan dan autentikasi integritas.
-            - AES-GCM bukan tanda tangan digital dan tidak memberikan non-repudiation.
-            - Kunci disimpan secara lokal pada perangkat.
-            - Backup Private Key dan password tetap tanggung jawab pengguna.
-            """
+            f"""
+- Maks. **{MAX_BATCH_FILES} file** per batch, **{MAX_FILE_SIZE_MB} MB** per dokumen,
+  **{MAX_PACKAGE_SIZE_MB} MB** per paket .rsadoc
+- AES-GCM memberi kerahasiaan dan integritas, **bukan** tanda tangan digital
+  (tidak ada non-repudiation)
+- Kunci disimpan lokal di perangkat; backup Private Key dan password tanggung jawab pengguna
+- File diproses di memori; dokumen sangat besar perlu *chunked encryption*
+"""
         )
 
-    st.divider()
+    section_heading(None, "Alur dokumen")
     st.markdown(
         """
-        ### Alur Dokumen
-        1. AES Key acak dibuat untuk setiap dokumen.
-        2. Isi dokumen dienkripsi menggunakan AES-256-GCM.
-        3. AES Key diamankan menggunakan RSA Public Key.
-        4. Paket `.rsadoc` menyimpan key_id dan komponen kriptografi.
-        5. Dekripsi menggunakan Private Key sesuai key_id.
-
-        File saat ini dibaca ke memori. Untuk dokumen sangat besar,
-        fitur chunked encryption perlu dirancang dan diuji terpisah.
-        """
+1. File diunggah; waktu upload dicatat per file.
+2. SHA-256 dokumen asli dihitung dan AES-256 key acak dibuat.
+3. Isi dokumen dienkripsi AES-256-GCM, dengan header paket sebagai AAD.
+4. AES key dienkripsi dengan RSA Public Key (RSA-OAEP-SHA256).
+5. Paket `.rsadoc` (JSON + Base64) disimpan bersama `key_id`.
+6. Saat dekripsi: Private Key dibuka dengan password, AES key dibuka, ciphertext
+   didekripsi sambil memverifikasi tag, lalu SHA-256 hasil dibandingkan dengan aslinya.
+7. Setiap tahap diukur waktunya dan bisa diekspor sebagai laporan PDF, CSV, atau ZIP.
+"""
     )

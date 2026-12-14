@@ -1,72 +1,49 @@
+from pathlib import Path
+
 import streamlit as st
 
-from src.key_manager import migrate_legacy_key
-from src.pages import (
-    about,
-    activity_logs,
-    dashboard,
-    decrypt_document,
-    encrypt_document,
-    key_management,
-)
+from src.key_manager import get_active_key_id, migrate_legacy_key
+from src.navigation import build_pages
 from src.ui.styles import load_custom_css
 
 
+ASSETS_DIR = Path(__file__).resolve().parent / "assets"
+
 st.set_page_config(
     page_title="RSA Digital Document Security",
-    page_icon="RS",
+    page_icon=":material/shield_lock:",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
 load_custom_css()
+st.logo(str(ASSETS_DIR / "logo.svg"), size="large")
 
 try:
     migrate_legacy_key()
 except Exception as error:
     st.error(f"Migrasi RSA Key lama gagal: {error}")
 
-pages = {
-    "Workspace": [
-        st.Page(
-            dashboard.render,
-            title="Dashboard",
-            icon=":material/grid_view:",
-            url_path="dashboard",
-            default=True,
-        ),
-        st.Page(
-            key_management.render,
-            title="Key Management",
-            icon=":material/key:",
-            url_path="key-management",
-        ),
-        st.Page(
-            encrypt_document.render,
-            title="Encrypt Document",
-            icon=":material/lock:",
-            url_path="encrypt",
-        ),
-        st.Page(
-            decrypt_document.render,
-            title="Decrypt Document",
-            icon=":material/no_encryption:",
-            url_path="decrypt",
-        ),
-        st.Page(
-            activity_logs.render,
-            title="Activity Logs",
-            icon=":material/history:",
-            url_path="activity",
-        ),
-        st.Page(
-            about.render,
-            title="About",
-            icon=":material/info:",
-            url_path="about",
-        ),
-    ]
-}
+navigation = st.navigation(build_pages())
 
-navigation = st.navigation(pages)
+with st.sidebar:
+    try:
+        active_key = get_active_key_id()
+    except Exception:
+        active_key = None
+    key_line = (
+        f'<span class="status-dot" style="background:var(--good)"></span>'
+        f"<b>{active_key}</b>"
+        if active_key
+        else '<span class="status-dot" style="background:var(--warn)"></span>'
+        "<b>Belum ada Active Key</b>"
+    )
+    st.markdown(
+        '<div class="sidebar-card">'
+        f"Active Key<br>{key_line}<br><br>"
+        "RSA-2048 &middot; OAEP-SHA256<br>AES-256-GCM &middot; SHA-256"
+        "</div>",
+        unsafe_allow_html=True,
+    )
+
 navigation.run()

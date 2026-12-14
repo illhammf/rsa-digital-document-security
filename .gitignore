@@ -35,3 +35,7 @@ htmlcov/
 # Operating System
 .DS_Store
 Thumbs.db
+
+# Local application data (activity log berisi riwayat pribadi)
+storage/*
+!storage/.gitkeep

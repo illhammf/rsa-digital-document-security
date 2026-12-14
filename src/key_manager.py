@@ -6,7 +6,7 @@ import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
-from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 
@@ -74,7 +74,7 @@ def load_registry() -> dict:
             if "is_archived" not in item:
                 item["is_archived"] = False
                 changed = True
-        if not changed and "version" not in registry:
+        if "version" not in registry:
             registry["version"] = 1
             changed = True
         if changed:
@@ -364,10 +364,15 @@ def load_private_key(
             "Private Key tidak ditemukan."
         )
 
-    private_key = serialization.load_pem_private_key(
-        private_path.read_bytes(),
-        password=password.encode("utf-8")
-    )
+    try:
+        private_key = serialization.load_pem_private_key(
+            private_path.read_bytes(),
+            password=password.encode("utf-8")
+        )
+    except (ValueError, TypeError) as error:
+        raise ValueError(
+            f"Password Private Key untuk {key_id} salah."
+        ) from error
 
     return private_key
 
@@ -598,7 +603,10 @@ def migrate_legacy_key():
     """
     Memindahkan pasangan RSA Key lama ke sistem multi-key.
 
-    File lama tetap dipertahankan sebagai cadangan.
+    Migrasi hanya dijalankan SEKALI, dan hanya jika registry masih kosong.
+    Status migrasi dicatat di registry ("legacy_migration_done") sehingga
+    key yang sudah dihapus pengguna tidak muncul kembali setiap kali
+    halaman dimuat ulang. File lama tetap dipertahankan sebagai cadangan.
     """
 
     if (
@@ -608,7 +616,16 @@ def migrate_legacy_key():
 
         return None
 
-    create_registry()
+    registry = load_registry()
+
+    if registry.get("legacy_migration_done"):
+        return None
+
+    if registry["keys"]:
+        # Registry sudah dipakai: jangan impor ulang key lama.
+        registry["legacy_migration_done"] = True
+        save_registry(registry)
+        return None
 
     legacy_public_key = serialization.load_pem_public_key(
         LEGACY_PUBLIC_KEY.read_bytes()
@@ -671,13 +688,7 @@ def migrate_legacy_key():
 
         registry["active_key_id"] = key_id
 
-    if REGISTRY_PATH.exists():
-        backup_path = REGISTRY_PATH.with_name(
-            f"{REGISTRY_PATH.stem}.pre-migration."
-            f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}.backup.json"
-        )
-        if not backup_path.exists():
-            shutil.copy2(REGISTRY_PATH, backup_path)
+    registry["legacy_migration_done"] = True
 
     save_registry(registry)
 

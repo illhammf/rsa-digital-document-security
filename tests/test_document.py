@@ -1,241 +1,178 @@
-
+import base64
 import json
-import tempfile
-import unittest
+import os
 
-from pathlib import Path
-from cryptography.exceptions import InvalidTag
+import pytest
 
-from src.rsa_manager import (
-    generate_key_pair,
-    load_private_key,
-    load_public_key
+from cryptography.hazmat.primitives.asymmetric import rsa
+
+from src.aes_manager import encrypt_data, generate_aes_key
+from src.decryption_service import (
+    DECRYPTION_STAGES,
+    IntegrityError,
+    KeyMismatchError,
+    PackageError,
+    decrypt_document,
+    decrypt_package,
+    get_encrypted_document_info,
+    read_package_info,
 )
-
 from src.encryption_service import (
+    ENCRYPTION_STAGES,
+    encrypt_bytes,
     encrypt_document,
     estimate_encrypted_package_size,
-    get_max_plaintext_size,
 )
-from src.decryption_service import (
-    decrypt_document,
-    get_encrypted_document_info,
+from src.package_format import oaep_padding
+from src.services.document_limits import MAX_FILE_SIZE_BYTES, MAX_PACKAGE_SIZE_BYTES
+
+
+@pytest.fixture(scope="module")
+def private_key():
+    return rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+
+@pytest.fixture(scope="module")
+def public_key(private_key):
+    return private_key.public_key()
+
+
+def _tamper(package: bytes, **changes) -> bytes:
+    data = json.loads(package)
+    data.update(changes)
+    return json.dumps(data).encode("utf-8")
+
+
+def test_document_encryption_and_decryption(tmp_path, private_key, public_key):
+    original_file = tmp_path / "dokumen.txt"
+    encrypted_file = tmp_path / "dokumen.rsadoc"
+    content = "Belajar Hybrid Encryption RSA dan AES-256-GCM".encode("utf-8")
+    original_file.write_bytes(content)
+
+    assert encrypt_document(original_file, encrypted_file, public_key, "rsa_test").exists()
+    restored = decrypt_document(encrypted_file, tmp_path / "hasil", private_key)
+
+    assert restored.name == "dokumen.txt"
+    assert restored.read_bytes() == content
+
+    info = get_encrypted_document_info(encrypted_file)
+    assert info["version"] == 2
+    assert info["key_id"] == "rsa_test"
+    assert info["original_size_bytes"] == len(content)
+    assert info["file_category"] == "Dokumen"
+    assert info["encrypted_at"]
+
+
+def test_package_size_estimate_is_exact(tmp_path, public_key):
+    for size in (0, 1, 1000, 123_457):
+        result = encrypt_bytes(os.urandom(size), "laporan akhir.pdf", public_key, "rsa_test")
+        assert len(result.package) == estimate_encrypted_package_size(
+            size, "laporan akhir.pdf", public_key, "rsa_test"
+        )
+
+
+def test_ten_megabyte_document_fits_package_limit(public_key):
+    assert estimate_encrypted_package_size(
+        MAX_FILE_SIZE_BYTES, "video.mp4", public_key, "rsa_test"
+    ) <= MAX_PACKAGE_SIZE_BYTES
+
+
+def test_encrypt_bytes_records_every_stage(public_key, private_key):
+    data = os.urandom(5000)
+    encrypted = encrypt_bytes(data, "foto.png", public_key, "rsa_test")
+    assert set(encrypted.stages) == set(ENCRYPTION_STAGES)
+    assert all(value >= 0 for value in encrypted.stages.values())
+
+    decrypted = decrypt_package(encrypted.package, private_key)
+    assert set(decrypted.stages) == set(DECRYPTION_STAGES)
+    assert decrypted.plaintext == data
+    assert decrypted.integrity == "verified"
+    assert decrypted.sha256 == decrypted.expected_sha256 == encrypted.sha256
+
+
+def test_sha256_is_not_stored_in_plaintext(public_key):
+    encrypted = encrypt_bytes(b"rahasia", "a.txt", public_key)
+    assert encrypted.sha256.encode("ascii") not in encrypted.package
+
+
+def test_oversized_input_and_package_are_rejected(tmp_path):
+    oversized_input = tmp_path / "besar.txt"
+    with oversized_input.open("wb") as file:
+        file.truncate(MAX_FILE_SIZE_BYTES + 1)
+    with pytest.raises(ValueError, match="10 MB"):
+        encrypt_document(oversized_input, tmp_path / "hasil.rsadoc", None)
+
+    oversized_package = tmp_path / "besar.rsadoc"
+    with oversized_package.open("wb") as file:
+        file.truncate(MAX_PACKAGE_SIZE_BYTES + 1)
+    with pytest.raises(ValueError, match="15 MB"):
+        decrypt_document(oversized_package, tmp_path / "hasil", None)
+
+
+def test_wrong_private_key_is_reported(public_key):
+    package = encrypt_bytes(b"Pengujian RSA dan AES", "a.txt", public_key).package
+    other_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    with pytest.raises(KeyMismatchError):
+        decrypt_package(package, other_key)
+
+
+def test_ciphertext_tampering_is_detected(public_key, private_key):
+    package = encrypt_bytes(b"Dokumen yang akan diuji", "a.txt", public_key).package
+    data = json.loads(package)
+    ciphertext = bytearray(base64.b64decode(data["ciphertext"]))
+    ciphertext[0] ^= 1
+    tampered = _tamper(package, ciphertext=base64.b64encode(ciphertext).decode("ascii"))
+
+    with pytest.raises(IntegrityError, match="tag AES-GCM"):
+        decrypt_package(tampered, private_key)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"original_filename": "virus.exe"},
+        {"original_size_bytes": 1},
+        {"key_id": "rsa_lain"},
+        {"encrypted_at": "2020-01-01T00:00:00.000+00:00"},
+        {"version": 1},  # downgrade ke format lama tanpa AAD
+    ],
 )
-from src.services.document_limits import MAX_UPLOAD_SIZE_BYTES
+def test_header_tampering_is_detected(public_key, private_key, changes):
+    package = encrypt_bytes(b"isi dokumen", "laporan.pdf", public_key, "rsa_test").package
+    with pytest.raises(IntegrityError):
+        decrypt_package(_tamper(package, **changes), private_key)
 
 
-class TestDocumentEncryption(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        cls.password = "PasswordRSA2026"
-
-        generate_key_pair(cls.password)
-
-        cls.private_key = load_private_key(cls.password)
-        cls.public_key = load_public_key()
-
-    def test_document_encryption_and_decryption(self):
-
-        with tempfile.TemporaryDirectory() as temp_dir:
-
-            base_dir = Path(temp_dir)
-
-            original_file = base_dir / "dokumen.txt"
-            encrypted_file = base_dir / "dokumen.rsadoc"
-            output_dir = base_dir / "hasil"
-
-            original_content = (
-                "Belajar Hybrid Encryption RSA dan AES-256-GCM"
-            ).encode("utf-8")
-
-            original_file.write_bytes(original_content)
-
-            # Enkripsi
-            result_encryption = encrypt_document(
-                original_file,
-                encrypted_file,
-                self.public_key
-            )
-
-            self.assertTrue(result_encryption.exists())
-
-            # Dekripsi
-            result_decryption = decrypt_document(
-                encrypted_file,
-                output_dir,
-                self.private_key
-            )
-
-            self.assertTrue(result_decryption.exists())
-
-            # Memastikan isi dokumen kembali sama
-            self.assertEqual(
-                result_decryption.read_bytes(),
-                original_content
-            )
-
-            package_data = json.loads(
-                encrypted_file.read_text(encoding="utf-8")
-            )
-            self.assertEqual(
-                package_data["original_size_bytes"],
-                len(original_content)
-            )
-            self.assertEqual(
-                encrypted_file.stat().st_size,
-                estimate_encrypted_package_size(
-                    len(original_content),
-                    original_file.name,
-                    self.public_key,
-                )
-            )
-            self.assertEqual(
-                get_encrypted_document_info(encrypted_file)[
-                    "original_size_bytes"
-                ],
-                len(original_content)
-            )
-
-    def test_maximum_plaintext_keeps_encrypted_package_under_upload_limit(self):
-        maximum_size = get_max_plaintext_size(
-            "dokumen.pdf",
-            self.public_key,
-            "rsa_test",
-        )
-        self.assertLessEqual(
-            estimate_encrypted_package_size(
-                maximum_size,
-                "dokumen.pdf",
-                self.public_key,
-                "rsa_test",
-            ),
-            MAX_UPLOAD_SIZE_BYTES,
-        )
-        self.assertGreater(
-            estimate_encrypted_package_size(
-                maximum_size + 1,
-                "dokumen.pdf",
-                self.public_key,
-                "rsa_test",
-            ),
-            MAX_UPLOAD_SIZE_BYTES,
-        )
-
-    def test_oversized_input_and_package_are_rejected_before_reading(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-            base_dir = Path(temp_dir)
-            oversized_input = base_dir / "besar.txt"
-            with oversized_input.open("wb") as file:
-                file.truncate(MAX_UPLOAD_SIZE_BYTES + 1)
-
-            with self.assertRaisesRegex(ValueError, "10 MB"):
-                encrypt_document(
-                    oversized_input,
-                    base_dir / "hasil.rsadoc",
-                    None,
-                )
-
-            oversized_package = base_dir / "besar.rsadoc"
-            with oversized_package.open("wb") as file:
-                file.truncate(MAX_UPLOAD_SIZE_BYTES + 1)
-
-            with self.assertRaisesRegex(ValueError, "10 MB"):
-                decrypt_document(
-                    oversized_package,
-                    base_dir / "hasil",
-                    None,
-                )
-
-    def test_wrong_private_key(self):
-
-        with tempfile.TemporaryDirectory() as temp_dir:
-
-            base_dir = Path(temp_dir)
-
-            original_file = base_dir / "dokumen.txt"
-            encrypted_file = base_dir / "dokumen.rsadoc"
-
-            original_file.write_text(
-                "Pengujian RSA dan AES",
-                encoding="utf-8"
-            )
-
-            # Enkripsi menggunakan Public Key yang benar
-            encrypt_document(
-                original_file,
-                encrypted_file,
-                self.public_key
-            )
-
-            # Membuat pasangan kunci lain
-            generate_key_pair("PasswordLain2026")
-
-            wrong_private_key = load_private_key(
-                "PasswordLain2026"
-            )
-
-            with self.assertRaises(ValueError):
-                decrypt_document(
-                    encrypted_file,
-                    base_dir / "hasil",
-                    wrong_private_key
-                )
-
-            # Mengembalikan pasangan kunci awal
-            generate_key_pair(self.password)
-
-    def test_encrypted_file_tampering(self):
-
-        with tempfile.TemporaryDirectory() as temp_dir:
-
-            base_dir = Path(temp_dir)
-
-            original_file = base_dir / "dokumen.txt"
-            encrypted_file = base_dir / "dokumen.rsadoc"
-
-            original_file.write_text(
-                "Dokumen yang akan diuji",
-                encoding="utf-8"
-            )
-
-            encrypt_document(
-                original_file,
-                encrypted_file,
-                self.public_key
-            )
-
-            # Mengubah isi ciphertext pada paket
-            import json
-            import base64
-
-            package = json.loads(
-                encrypted_file.read_text(encoding="utf-8")
-            )
-
-            ciphertext = bytearray(
-                base64.b64decode(package["ciphertext"])
-            )
-
-            ciphertext[0] ^= 1
-
-            package["ciphertext"] = base64.b64encode(
-                ciphertext
-            ).decode("ascii")
-
-            encrypted_file.write_text(
-                json.dumps(package),
-                encoding="utf-8"
-            )
-
-            # AES-GCM harus menolak dokumen yang telah diubah
-            with self.assertRaises(InvalidTag):
-                decrypt_document(
-                    encrypted_file,
-                    base_dir / "hasil",
-                    self.private_key
-                )
+def test_invalid_packages_are_rejected():
+    with pytest.raises(PackageError):
+        read_package_info(b"bukan json")
+    with pytest.raises(PackageError, match="Versi"):
+        read_package_info(json.dumps({"version": 99}).encode())
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_version_1_packages_still_decrypt(public_key, private_key):
+    """Paket lama (tanpa AAD dan tanpa hash) harus tetap bisa dibuka."""
+    content = b"dokumen lama"
+    aes_key = generate_aes_key()
+    nonce, ciphertext, tag = encrypt_data(content, aes_key)
+    package = json.dumps(
+        {
+            "version": 1,
+            "algorithm": "AES-256-GCM",
+            "key_encryption": "RSA-OAEP-SHA256",
+            "key_id": None,
+            "original_filename": "lama.txt",
+            "original_size_bytes": len(content),
+            "encrypted_aes_key": base64.b64encode(
+                public_key.encrypt(aes_key, oaep_padding())
+            ).decode(),
+            "nonce": base64.b64encode(nonce).decode(),
+            "ciphertext": base64.b64encode(ciphertext).decode(),
+            "authentication_tag": base64.b64encode(tag).decode(),
+        }
+    ).encode()
+
+    result = decrypt_package(package, private_key)
+    assert result.plaintext == content
+    assert result.integrity == "tag_only"
+    assert result.expected_sha256 is None

@@ -1,7 +1,5 @@
-
 import os
 
-from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 
@@ -21,10 +19,14 @@ def generate_aes_key() -> bytes:
 
 def encrypt_data(
     plaintext: bytes,
-    key: bytes
+    key: bytes,
+    associated_data: bytes | None = None,
 ) -> tuple[bytes, bytes, bytes]:
     """
     Mengenkripsi data menggunakan AES-256-GCM.
+
+    associated_data (AAD) tidak dienkripsi, tetapi ikut diautentikasi:
+    jika AAD diubah, dekripsi akan gagal.
 
     Returns:
         nonce, ciphertext, authentication_tag
@@ -42,7 +44,7 @@ def encrypt_data(
     encrypted_data = aesgcm.encrypt(
         nonce,
         plaintext,
-        None
+        associated_data,
     )
 
     ciphertext = encrypted_data[:-TAG_SIZE]
@@ -55,10 +57,14 @@ def decrypt_data(
     nonce: bytes,
     ciphertext: bytes,
     authentication_tag: bytes,
-    key: bytes
+    key: bytes,
+    associated_data: bytes | None = None,
 ) -> bytes:
     """
     Mendekripsi data menggunakan AES-256-GCM.
+
+    Menghasilkan InvalidTag jika ciphertext, tag, nonce, key, atau AAD
+    tidak cocok dengan data saat enkripsi.
     """
 
     if len(key) != 32:
@@ -75,11 +81,8 @@ def decrypt_data(
     # Menggabungkan ciphertext dan authentication tag
     encrypted_data = ciphertext + authentication_tag
 
-    # Akan menghasilkan InvalidTag jika autentikasi gagal
-    plaintext = aesgcm.decrypt(
+    return aesgcm.decrypt(
         nonce,
         encrypted_data,
-        None
+        associated_data,
     )
-
-    return plaintext

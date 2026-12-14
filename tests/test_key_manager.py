@@ -278,3 +278,59 @@ def test_three_keys_decrypt_after_active_key_changes():
             assert restored.read_text(encoding="utf-8") == (
                 f"Dokumen milik key {label}"
             )
+
+
+# =========================================================
+# TEST LEGACY MIGRATION (sekali saja, tidak menghidupkan key terhapus)
+# =========================================================
+
+def _write_legacy_key(password="PasswordLama123"):
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    key_manager.KEYS_DIR.mkdir(parents=True, exist_ok=True)
+    key_manager.LEGACY_PRIVATE_KEY.write_bytes(
+        private_key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.BestAvailableEncryption(password.encode()),
+        )
+    )
+    key_manager.LEGACY_PUBLIC_KEY.write_bytes(
+        private_key.public_key().public_bytes(
+            serialization.Encoding.PEM,
+            serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+    )
+
+
+def test_legacy_key_is_migrated_once_into_empty_registry():
+    _write_legacy_key()
+
+    key_id = key_manager.migrate_legacy_key()
+
+    assert key_id is not None
+    assert [item["key_id"] for item in list_key_pairs()] == [key_id]
+    assert get_active_key_id() == key_id
+    assert key_manager.migrate_legacy_key() is None
+
+
+def test_deleted_legacy_key_does_not_come_back():
+    _write_legacy_key()
+    legacy_id = key_manager.migrate_legacy_key()
+    replacement = generate_key_pair("PasswordBaru123", set_as_active=True)
+
+    delete_key_pair(legacy_id)
+    key_manager.migrate_legacy_key()  # dipanggil di setiap rerun aplikasi
+
+    remaining = [item["key_id"] for item in list_key_pairs()]
+    assert remaining == [replacement["key_id"]]
+
+
+def test_legacy_key_is_not_imported_into_registry_in_use():
+    existing = generate_key_pair("PasswordAda123")
+    _write_legacy_key()
+
+    assert key_manager.migrate_legacy_key() is None
+    assert [item["key_id"] for item in list_key_pairs()] == [existing["key_id"]]

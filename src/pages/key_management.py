@@ -19,7 +19,9 @@ def render():
     render_page_header(
         "Key Vault",
         "Key Management",
-        "Generate, pilih, arsipkan, dan hapus pasangan RSA secara terkontrol.",
+        "Generate, pilih, arsipkan, dan hapus pasangan RSA-2048 secara terkontrol. "
+        "Private Key selalu disimpan terenkripsi dengan password.",
+        highlight="Management",
     )
 
     left, right = st.columns([1, 1.35], gap="large")
@@ -41,7 +43,7 @@ def render():
             )
             submitted = st.form_submit_button(
                 "Generate RSA-2048",
-                use_container_width=True,
+                width="stretch",
                 type="primary",
             )
 
@@ -110,7 +112,7 @@ def render():
                         if st.button(
                             "Set sebagai Active",
                             key=f"active_{item['key_id']}",
-                            use_container_width=True,
+                            width="stretch",
                         ):
                             try:
                                 set_active_key(item["key_id"])
@@ -128,7 +130,7 @@ def render():
                         if st.button(
                             "Unarchive",
                             key=f"unarchive_{item['key_id']}",
-                            use_container_width=True,
+                            width="stretch",
                         ):
                             try:
                                 unarchive_key(item["key_id"])
@@ -143,7 +145,7 @@ def render():
                         if st.button(
                             "Archive",
                             key=f"archive_{item['key_id']}",
-                            use_container_width=True,
+                            width="stretch",
                         ):
                             try:
                                 archive_key(item["key_id"])
@@ -178,7 +180,7 @@ def render():
                         if st.button(
                             "Archive key aktif",
                             key=f"archive_active_{item['key_id']}",
-                            use_container_width=True,
+                            width="stretch",
                         ):
                             try:
                                 archive_key(item["key_id"], replacement_id)
@@ -234,7 +236,7 @@ def render():
                     "Hapus RSA Key",
                     key=f"delete_{item['key_id']}",
                     disabled=delete_disabled,
-                    use_container_width=True,
+                    width="stretch",
                 ):
                     try:
                         delete_key_pair(
