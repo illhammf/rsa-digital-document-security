@@ -332,13 +332,17 @@ pip install -r requirements.txt
 > Hasil clone **belum punya RSA Key** (key tidak ikut di GitHub). Buat dulu di
 > langkah 1.
 
-1. **Key Management:** isi password (minimal 8 karakter), lalu klik
-   **Generate RSA-2048**. Simpan password baik-baik karena **tidak bisa dipulihkan**.
-2. **Encrypt Documents:** pilih key, unggah hingga 10 file, klik **Enkripsi**.
-3. Unduh **Paket lengkap (.zip)**. Folder `hasil/` di dalamnya berisi file `.rsadoc`.
-4. **Decrypt Documents:** unggah file `.rsadoc`, isi password key, klik **Dekripsi**.
+1. **RSA Key:** isi password (minimal 8 karakter) dua kali, lalu klik
+   **Buat RSA Key**. Simpan password baik-baik karena **tidak bisa dipulihkan**.
+2. **Enkripsi:** pilih key, unggah hingga 10 file, klik **Enkripsi**.
+3. Klik **Unduh semua (ZIP)**. Folder `hasil/` di dalamnya berisi file `.rsadoc`.
+4. **Dekripsi:** unggah file `.rsadoc`, isi password key, klik **Dekripsi**.
 5. Baca **Kesimpulan** dan tab **Verifikasi integritas**, lalu unduh laporannya.
-6. **Activity & Reports:** buka riwayat batch dan unduh ulang laporan.
+6. **Riwayat & Laporan:** buka riwayat batch dan unduh ulang laporan.
+
+**Tema terang/gelap:** pilih **Terang** atau **Gelap** di bagian **Tampilan** pada
+sidebar. Bawaannya terang. Pilihan berlaku untuk seluruh aplikasi yang sedang
+berjalan dan kembali terang saat aplikasi dijalankan ulang.
 
 **Coba buktikan integritasnya:** buka sebuah `.rsadoc` dengan teks editor, ubah
 satu huruf pada `original_filename`, lalu dekripsi. Aplikasi akan menolaknya.

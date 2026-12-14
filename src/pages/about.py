@@ -10,15 +10,14 @@ from src.ui.components import render_page_header, section_heading, stat_grid
 
 def render():
     render_page_header(
-        "Information",
-        "About",
-        "RSA Digital Document Security · Mata Kuliah Kriptografi",
+        "Tentang aplikasi",
+        "RSA Digital Document Security, tugas mata kuliah Kriptografi.",
     )
 
     stat_grid(
         [
             {"label": "Nama", "value": "Ilham Firmansyah", "tone": "accent"},
-            {"label": "NIM", "value": "20240801102", "tone": "violet"},
+            {"label": "NIM", "value": "20240801102", "tone": "accent"},
             {"label": "Mata Kuliah", "value": "Kriptografi", "tone": "info"},
         ]
     )

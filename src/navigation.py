@@ -24,28 +24,28 @@ def build_pages() -> dict[str, list]:
                 default=True,
             ),
             "encrypt": st.Page(
-                encrypt_document.render, title="Encrypt Documents", icon=":material/lock:",
+                encrypt_document.render, title="Enkripsi", icon=":material/lock:",
                 url_path="encrypt",
             ),
             "decrypt": st.Page(
-                decrypt_document.render, title="Decrypt Documents", icon=":material/lock_open:",
+                decrypt_document.render, title="Dekripsi", icon=":material/lock_open:",
                 url_path="decrypt",
             ),
             "keys": st.Page(
-                key_management.render, title="Key Management", icon=":material/key:",
+                key_management.render, title="RSA Key", icon=":material/key:",
                 url_path="key-management",
             ),
             "activity": st.Page(
-                activity_logs.render, title="Activity & Reports", icon=":material/monitoring:",
+                activity_logs.render, title="Riwayat & Laporan", icon=":material/monitoring:",
                 url_path="activity",
             ),
             "about": st.Page(
-                about.render, title="About", icon=":material/info:", url_path="about",
+                about.render, title="Tentang", icon=":material/info:", url_path="about",
             ),
         }
     )
     return {
-        "Workspace": [_PAGES["dashboard"], _PAGES["encrypt"], _PAGES["decrypt"]],
+        "Menu utama": [_PAGES["dashboard"], _PAGES["encrypt"], _PAGES["decrypt"]],
         "Kelola": [_PAGES["keys"], _PAGES["activity"], _PAGES["about"]],
     }
 

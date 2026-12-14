@@ -21,7 +21,6 @@ from src.services.document_limits import (
 from src.ui.components import (
     empty_state,
     info_card,
-    pipeline,
     render_page_header,
     section_heading,
     stat_grid,
@@ -29,13 +28,20 @@ from src.ui.components import (
 from src.ui.results import build_exports, render_batch_result
 
 
-UPLOADER_KEY = "encrypt_batch_upload"
+UPLOADER_VERSION_KEY = "encrypt_uploader_version"
 UPLOAD_TIMES_KEY = "encrypt_upload_times"
 RESULT_KEY = "encrypt_batch_result"
 
 
 def _clear_result():
     st.session_state.pop(RESULT_KEY, None)
+
+
+def _reset_batch():
+    """Ganti key uploader agar daftar file kosong kembali."""
+    st.session_state[UPLOADER_VERSION_KEY] = st.session_state.get(UPLOADER_VERSION_KEY, 0) + 1
+    st.session_state.pop(UPLOAD_TIMES_KEY, None)
+    _clear_result()
 
 
 def _track_upload_times(files) -> dict:
@@ -115,21 +121,9 @@ def _log_batch(result: dict):
 
 def render():
     render_page_header(
-        "Protection",
-        "Enkripsi dokumen batch",
-        "Unggah hingga 10 dokumen sekaligus dengan format dan ukuran berbeda. "
-        "Setiap file dienkripsi AES-256-GCM dengan key acak, lalu AES key-nya "
-        "dikunci memakai RSA-2048. Semua tahap diukur waktunya untuk laporan analisis.",
-        highlight="batch",
-    )
-    pipeline(
-        [
-            ("Upload", "Waktu upload dicatat per file"),
-            ("SHA-256", "Sidik jari dokumen asli"),
-            ("AES-256-GCM", "Enkripsi isi + tag integritas"),
-            ("RSA-OAEP", "AES key dikunci Public Key"),
-            (".rsadoc", "Paket JSON siap disimpan"),
-        ]
+        "Enkripsi dokumen",
+        "Unggah hingga 10 file sekaligus, format dan ukurannya boleh berbeda. "
+        "Isi file dikunci dengan AES-256-GCM, lalu kuncinya dilindungi RSA-2048.",
     )
 
     keys = [
@@ -138,8 +132,8 @@ def render():
     ]
     if not keys:
         empty_state(
-            "Belum ada RSA Key untuk enkripsi",
-            "Buat RSA Key terlebih dahulu di halaman Key Management.",
+            "Belum ada RSA Key",
+            "Buat dulu di halaman RSA Key pada menu samping.",
         )
         return
 
@@ -148,7 +142,7 @@ def render():
         _formats_card()
 
     with left:
-        section_heading("01", "Pilih RSA Key")
+        section_heading("1", "Pilih RSA Key")
         key_ids = [item["key_id"] for item in keys]
         active_id = get_active_key_id()
         selected_id = st.selectbox(
@@ -156,18 +150,18 @@ def render():
             options=key_ids,
             index=key_ids.index(active_id) if active_id in key_ids else 0,
             format_func=lambda key_id: (
-                f"{key_id}  ·  Active Key" if key_id == active_id else key_id
+                f"{key_id} (aktif)" if key_id == active_id else key_id
             ),
             on_change=_clear_result,
             label_visibility="collapsed",
         )
 
-        section_heading("02", "Upload dokumen")
+        section_heading("2", "Upload dokumen")
         uploaded_files = st.file_uploader(
             "Pilih dokumen",
             type=[extension.lstrip(".") for extension in get_supported_extensions()],
             accept_multiple_files=True,
-            key=UPLOADER_KEY,
+            key=f"encrypt_upload_{st.session_state.get(UPLOADER_VERSION_KEY, 0)}",
             on_change=_clear_result,
             max_upload_size=MAX_FILE_SIZE_MB,
             label_visibility="collapsed",
@@ -184,7 +178,7 @@ def render():
     upload_times = _track_upload_times(uploaded_files)
     public_key = load_public_key(selected_id)
 
-    section_heading("03", "Antrian batch", "Periksa daftar file sebelum enkripsi dimulai.")
+    section_heading("3", "Antrian batch", "Periksa daftar file sebelum enkripsi dimulai.")
     queue_rows = []
     for position, item in enumerate(uploaded_files, start=1):
         if position > MAX_BATCH_FILES:
@@ -241,8 +235,12 @@ def render():
 
     # File yang terlalu besar tetap dicatat di laporan sebagai "Gagal"
     batch_files = uploaded_files[:MAX_BATCH_FILES]
-    if st.button(
-        f"Enkripsi {len(batch_files)} file sekarang",
+    action, reset = st.columns([3, 1])
+    reset.button(
+        "Kosongkan daftar", icon=":material/restart_alt:", width="stretch", on_click=_reset_batch,
+    )
+    if action.button(
+        f"Enkripsi {len(batch_files)} file",
         type="primary",
         width="stretch",
         icon=":material/lock:",

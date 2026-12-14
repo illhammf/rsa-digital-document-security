@@ -16,7 +16,6 @@ from src.services.document_limits import (
 from src.ui.components import (
     empty_state,
     info_card,
-    pipeline,
     render_page_header,
     section_heading,
     stat_grid,
@@ -24,7 +23,7 @@ from src.ui.components import (
 from src.ui.results import build_exports, render_batch_result
 
 
-UPLOADER_KEY = "decrypt_batch_upload"
+UPLOADER_VERSION_KEY = "decrypt_uploader_version"
 UPLOAD_TIMES_KEY = "decrypt_upload_times"
 PACKAGE_INFO_KEY = "decrypt_package_info"
 RESULT_KEY = "decrypt_batch_result"
@@ -32,6 +31,14 @@ RESULT_KEY = "decrypt_batch_result"
 
 def _clear_result():
     st.session_state.pop(RESULT_KEY, None)
+
+
+def _reset_batch():
+    """Ganti key uploader agar daftar paket kosong kembali."""
+    st.session_state[UPLOADER_VERSION_KEY] = st.session_state.get(UPLOADER_VERSION_KEY, 0) + 1
+    st.session_state.pop(UPLOAD_TIMES_KEY, None)
+    st.session_state.pop(PACKAGE_INFO_KEY, None)
+    _clear_result()
 
 
 def _track_uploads(files) -> tuple[dict, dict]:
@@ -101,21 +108,9 @@ def _log_batch(result: dict):
 
 def render():
     render_page_header(
-        "Recovery",
-        "Dekripsi & verifikasi batch",
-        "Pulihkan hingga 10 paket .rsadoc sekaligus. Setiap paket dibuka dengan "
-        "RSA Key yang tercatat di dalamnya, lalu hasilnya diverifikasi: tag AES-GCM "
-        "dan hash SHA-256 harus identik dengan dokumen asli.",
-        highlight="verifikasi",
-    )
-    pipeline(
-        [
-            ("Upload .rsadoc", "Metadata & waktu upload dibaca"),
-            ("Private Key", "Dibuka sekali dengan password"),
-            ("RSA-OAEP", "AES key dibuka kembali"),
-            ("AES-256-GCM", "Dekripsi + cek tag integritas"),
-            ("SHA-256", "Hasil = dokumen asli?"),
-        ]
+        "Dekripsi dokumen",
+        "Unggah hingga 10 paket .rsadoc, isi password RSA Key, lalu aplikasi "
+        "memulihkan file dan memeriksa apakah isinya sama dengan aslinya.",
     )
 
     left, right = st.columns([1.7, 1], gap="large")
@@ -127,12 +122,12 @@ def render():
             "walau satu karakter, termasuk nama file di dalamnya, akan ditolak.",
         )
     with left:
-        section_heading("01", "Upload paket .rsadoc")
+        section_heading("1", "Upload paket .rsadoc")
         uploaded_files = st.file_uploader(
             "Pilih file .rsadoc",
             type=["rsadoc"],
             accept_multiple_files=True,
-            key=UPLOADER_KEY,
+            key=f"decrypt_upload_{st.session_state.get(UPLOADER_VERSION_KEY, 0)}",
             on_change=_clear_result,
             max_upload_size=MAX_PACKAGE_SIZE_MB,
             label_visibility="collapsed",
@@ -151,7 +146,7 @@ def render():
     available_keys = {item["key_id"] for item in list_key_pairs() if item["available"]}
     batch_files = uploaded_files[:MAX_BATCH_FILES]
 
-    section_heading("02", "Antrian paket", "Metadata dibaca dari header paket sebelum dekripsi.")
+    section_heading("2", "Antrian paket", "Metadata dibaca dari header paket sebelum dekripsi.")
     queue_rows = []
     required_keys = set()
     legacy_positions = []
@@ -223,7 +218,7 @@ def render():
 
     passwords = {}
     if required_keys:
-        section_heading("03", "Password Private Key",
+        section_heading("3", "Password Private Key",
                         "Private Key disimpan terenkripsi. Masukkan password tiap key yang dibutuhkan.")
         columns = st.columns(min(len(required_keys), 2))
         for position, key_id in enumerate(sorted(required_keys)):
@@ -238,8 +233,12 @@ def render():
     if missing_password:
         st.caption("Isi password untuk semua RSA Key di atas agar tombol dekripsi aktif.")
 
-    if st.button(
-        f"Dekripsi {len(batch_files)} paket sekarang",
+    action, reset = st.columns([3, 1])
+    reset.button(
+        "Kosongkan daftar", icon=":material/restart_alt:", width="stretch", on_click=_reset_batch,
+    )
+    if action.button(
+        f"Dekripsi {len(batch_files)} paket",
         type="primary",
         width="stretch",
         icon=":material/lock_open:",

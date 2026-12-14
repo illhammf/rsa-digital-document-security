@@ -1,6 +1,7 @@
 """Komponen HTML kecil yang dipakai di semua halaman.
 
 Semua teks dari pengguna/data di-escape sebelum dimasukkan ke HTML.
+Warna diambil dari variabel CSS tema aktif (lihat styles.py).
 """
 
 from html import escape
@@ -8,52 +9,33 @@ from html import escape
 import streamlit as st
 
 
-# Palet kategori mode gelap (tervalidasi CVD terhadap surface #0F1626)
-STAGE_COLORS = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b"]
-
 _TONE_ICONS = {"good": "&#10003;", "warn": "!", "bad": "&#10005;", "info": "i"}
-_TONE_LABELS = {"good": "BERHASIL", "warn": "PERHATIAN", "bad": "GAGAL", "info": "ANALISIS"}
-_TONE_COLORS = {
-    "good": "var(--good)",
-    "warn": "var(--warn)",
-    "bad": "var(--bad)",
-    "info": "var(--info)",
+_TONE_LABELS = {"good": "Berhasil", "warn": "Perhatian", "bad": "Gagal", "info": "Analisis"}
+_TONE_VARS = {
+    "good": ("--good", "--good-soft"),
+    "warn": ("--warn", "--warn-soft"),
+    "bad": ("--bad", "--bad-soft"),
+    "info": ("--accent-text", "--accent-soft"),
 }
+# Teks di dalam segmen kuning harus gelap agar terbaca
+_DARK_TEXT_SEGMENTS = {"#f2a600"}
 
 
 def _html(markup: str):
     st.markdown(markup, unsafe_allow_html=True)
 
 
-def render_page_header(
-    kicker: str,
-    title: str,
-    description: str,
-    highlight: str | None = None,
-    chips: list[str] | None = None,
-):
-    """Hero header. highlight = bagian judul yang diberi gradien."""
-    title_html = escape(title)
-    if highlight and highlight in title:
-        title_html = escape(title).replace(
-            escape(highlight), f'<span class="grad">{escape(highlight)}</span>', 1
-        )
-    chips_html = ""
-    if chips:
-        chips_html = '<div class="chip-row">' + "".join(
-            f'<span class="chip">{chip}</span>' for chip in chips
-        ) + "</div>"
+def render_page_header(title: str, description: str):
     _html(
-        '<div class="hero">'
-        f'<div class="hero-kicker"><span class="dot"></span>{escape(kicker)}</div>'
-        f'<div class="hero-title">{title_html}</div>'
-        f'<p class="hero-desc">{escape(description)}</p>'
-        f"{chips_html}"
+        '<div class="page-head">'
+        f'<div class="page-title">{escape(title)}</div>'
+        f'<p class="page-desc">{escape(description)}</p>'
         "</div>"
     )
 
 
 def section_heading(number: str | None, title: str, subtitle: str | None = None):
+    """number diisi hanya untuk langkah yang memang berurutan."""
     number_html = f'<span class="section-num">{escape(number)}</span>' if number else ""
     _html(
         f'<div class="section-head">{number_html}'
@@ -79,10 +61,10 @@ def stat_grid(items: list[dict]):
 
 
 def pipeline(steps: list[tuple[str, str]]):
-    """Alur proses: [(judul, keterangan), ...]"""
+    """Alur proses berurutan: [(judul, keterangan), ...]"""
     blocks = "".join(
         '<div class="pipe-step">'
-        f'<div class="pipe-index">{index:02d}</div>'
+        f'<div class="pipe-index">{index}</div>'
         f'<div class="pipe-title">{escape(title)}</div>'
         f'<div class="pipe-sub">{escape(subtitle)}</div>'
         "</div>"
@@ -92,8 +74,9 @@ def pipeline(steps: list[tuple[str, str]]):
 
 
 def verdict_banner(tone: str, title: str, detail: str):
+    color, soft = _TONE_VARS.get(tone, _TONE_VARS["info"])
     _html(
-        f'<div class="verdict" style="--tone:{_TONE_COLORS.get(tone, "var(--info)")}">'
+        f'<div class="verdict" style="--tone:var({color});--tone-soft:var({soft})">'
         f'<div class="verdict-icon">{_TONE_ICONS.get(tone, "i")}</div>'
         f'<div><div class="verdict-title">{escape(title)}</div>'
         f'<div class="verdict-detail">{escape(detail)}</div></div>'
@@ -105,7 +88,7 @@ def conclusion_card(points: list[dict]):
     items = "".join(
         '<div class="conclusion-item">'
         f'<span class="c-badge c-{escape(point["tone"])}">'
-        f'{_TONE_LABELS.get(point["tone"], "INFO")}</span>'
+        f'{_TONE_LABELS.get(point["tone"], "Info")}</span>'
         f'<span>{escape(point["text"])}</span>'
         "</div>"
         for point in points
@@ -119,7 +102,8 @@ def segmented_bar(parts: list[tuple[str, float, str]]):
     if not visible:
         return
     segments = "".join(
-        f'<div class="seg" style="flex:{share:.6f} 1 0;background:{color}" '
+        f'<div class="seg" style="flex:{share:.6f} 1 0;background:{color};'
+        f'color:{"#111111" if color in _DARK_TEXT_SEGMENTS else "#FFFFFF"}" '
         f'title="{escape(name)}: {share * 100:.1f}%">'
         + (f"{share * 100:.0f}%" if share >= 0.12 else "")
         + "</div>"
@@ -127,7 +111,7 @@ def segmented_bar(parts: list[tuple[str, float, str]]):
     )
     legend = "".join(
         f'<span><span class="sw" style="background:{color}"></span>'
-        f"{escape(name)} &middot; {share * 100:.1f}%</span>"
+        f"{escape(name)}: {share * 100:.1f}%</span>"
         for name, share, color in parts
     )
     _html(
@@ -146,16 +130,3 @@ def empty_state(title: str, text: str):
 def info_card(title: str, body_html: str):
     """body_html harus sudah aman (dibuat oleh kode, bukan input pengguna)."""
     _html(f'<div class="info-card"><h4>{escape(title)}</h4>{body_html}</div>')
-
-
-def render_status(label: str, active: bool = False):
-    tone = "good" if active else "info"
-    _html(f'<span class="chip"><span class="status-dot" style="background:var(--{tone})"></span>{escape(label)}</span>')
-
-
-def render_footer():
-    st.divider()
-    st.caption(
-        "RSA DIGITAL DOCUMENT SECURITY  |  "
-        "RSA-2048  /  RSA-OAEP-SHA256  /  AES-256-GCM"
-    )

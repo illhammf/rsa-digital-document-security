@@ -1,17 +1,10 @@
-"""Grafik Altair untuk hasil batch (tema gelap aplikasi)."""
+"""Grafik Altair untuk hasil batch (warna mengikuti tema aktif)."""
 
 import altair as alt
 import pandas as pd
 
 from src.services.analysis_service import successful_records
-from src.ui.components import STAGE_COLORS
-
-
-SURFACE = "#0F1626"
-TEXT = "#E6EBF5"
-TEXT_SECONDARY = "#93A0B8"
-GRID = "#1F2A40"
-AXIS = "#2A3858"
+from src.ui.theme import palette
 
 
 def _short(name: str, limit: int = 30) -> str:
@@ -19,23 +12,24 @@ def _short(name: str, limit: int = 30) -> str:
 
 
 def _style(chart: alt.Chart) -> alt.Chart:
+    colors = palette()
     return (
         chart.configure(background="transparent", font="Segoe UI, system-ui, sans-serif")
         .configure_view(stroke=None)
         .configure_axis(
-            gridColor=GRID,
+            gridColor=colors["border"],
             gridWidth=1,
-            domainColor=AXIS,
-            tickColor=AXIS,
-            labelColor=TEXT_SECONDARY,
-            titleColor=TEXT_SECONDARY,
+            domainColor=colors["border-strong"],
+            tickColor=colors["border-strong"],
+            labelColor=colors["muted"],
+            titleColor=colors["muted"],
             labelFontSize=12,
             titleFontSize=12,
             titleFontWeight="normal",
         )
         .configure_legend(
-            labelColor=TEXT_SECONDARY,
-            titleColor=TEXT_SECONDARY,
+            labelColor=colors["muted"],
+            titleColor=colors["muted"],
             labelFontSize=12,
             symbolType="square",
             orient="top",
@@ -53,6 +47,7 @@ def stage_breakdown_chart(result: dict) -> alt.Chart | None:
     if not records or not stage_labels:
         return None
 
+    colors = palette()
     labels = list(stage_labels.values())
     file_order = [f"{r['index']:02d}. {_short(r['filename'])}" for r in records]
     rows, totals = [], []
@@ -76,7 +71,7 @@ def stage_breakdown_chart(result: dict) -> alt.Chart | None:
     y = alt.Y("File:N", sort=file_order, title=None, axis=alt.Axis(labelLimit=240))
     bars = (
         alt.Chart(pd.DataFrame(rows))
-        .mark_bar(size=18, stroke=SURFACE, strokeWidth=2)
+        .mark_bar(size=18, stroke=colors["bg"], strokeWidth=2)
         .encode(
             y=y,
             x=alt.X(
@@ -88,7 +83,7 @@ def stage_breakdown_chart(result: dict) -> alt.Chart | None:
             ),
             color=alt.Color(
                 "Tahap:N",
-                scale=alt.Scale(domain=labels, range=STAGE_COLORS[: len(labels)]),
+                scale=alt.Scale(domain=labels, range=colors["stages"][: len(labels)]),
                 sort=labels,
                 legend=alt.Legend(title=None),
             ),
@@ -103,10 +98,11 @@ def stage_breakdown_chart(result: dict) -> alt.Chart | None:
     )
     end_labels = (
         alt.Chart(pd.DataFrame(totals))
-        .mark_text(align="left", dx=6, color=TEXT, fontSize=11)
+        .mark_text(align="left", dx=6, color=colors["text"], fontSize=11)
         .encode(y=y, x="Total (ms):Q", text="Label:N")
     )
-    height = max(140, 38 * len(records))
+    # tinggi grafik sudah termasuk legenda (2 baris) dan sumbu
+    height = 120 + 38 * len(records)
     return _style((bars + end_labels).properties(height=height))
 
 
@@ -147,7 +143,7 @@ def size_comparison_chart(result: dict) -> alt.Chart | None:
             x=alt.X(f"Ukuran ({unit}):Q", title=f"Ukuran ({unit})"),
             color=alt.Color(
                 "Jenis:N",
-                scale=alt.Scale(domain=[before, after], range=STAGE_COLORS[:2]),
+                scale=alt.Scale(domain=[before, after], range=palette()["stages"][:2]),
                 legend=alt.Legend(title=None),
             ),
             tooltip=[
@@ -156,6 +152,6 @@ def size_comparison_chart(result: dict) -> alt.Chart | None:
                 alt.Tooltip(f"Ukuran ({unit}):Q", format=".2f"),
             ],
         )
-        .properties(height=max(140, 38 * len(records)))
+        .properties(height=100 + 38 * len(records))
     )
     return _style(chart)

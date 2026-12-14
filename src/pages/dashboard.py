@@ -18,7 +18,7 @@ ACTION_LABELS = {
     "operation_failed": "Proses gagal",
     "batch_completed": "Batch selesai",
     "rsa_key_created": "RSA Key dibuat",
-    "active_key_changed": "Active Key diganti",
+    "active_key_changed": "Key aktif diganti",
     "rsa_key_archived": "RSA Key diarsipkan",
     "rsa_key_unarchived": "RSA Key dipulihkan",
     "rsa_key_deleted": "RSA Key dihapus",
@@ -35,17 +35,8 @@ def _page_link(name: str, label: str, icon: str):
 
 def render():
     render_page_header(
-        "Overview",
-        "Security Dashboard",
-        "Ringkasan RSA Key, aktivitas kriptografi, dan alur hybrid encryption "
-        "yang dipakai aplikasi ini.",
-        highlight="Dashboard",
-        chips=[
-            "<b>RSA-2048</b> OAEP-SHA256",
-            "<b>AES-256</b> GCM",
-            "<b>SHA-256</b> verifikasi",
-            "Batch <b>10 file</b>",
-        ],
+        "Dashboard",
+        "Ringkasan RSA Key, aktivitas enkripsi dan dekripsi, serta alur kerja aplikasi ini.",
     )
 
     keys = list_key_pairs()
@@ -55,11 +46,11 @@ def render():
 
     stat_grid(
         [
-            {"label": "RSA Key", "value": len(keys), "tone": "violet",
-             "hint": f"{archived} diarsipkan" if archived else "semua aktif dipakai"},
-            {"label": "Active Key", "value": "Siap" if active_id else "Belum ada",
+            {"label": "RSA Key", "value": len(keys), "tone": "accent",
+             "hint": f"{archived} diarsipkan" if archived else "tidak ada yang diarsipkan"},
+            {"label": "Key aktif", "value": "Siap" if active_id else "Belum ada",
              "tone": "good" if active_id else "warn",
-             "hint": f"{active_id[:12]}…" if active_id else "buat di Key Management"},
+             "hint": f"{active_id[:12]}…" if active_id else "buat di menu RSA Key"},
             {"label": "Dokumen dienkripsi", "value": summary["encrypted"], "tone": "accent"},
             {"label": "Dokumen didekripsi", "value": summary["decrypted"], "tone": "info"},
             {"label": "Proses gagal", "value": summary["failed"],
@@ -72,13 +63,13 @@ def render():
     section_heading(None, "Mulai cepat")
     col1, col2, col3 = st.columns(3)
     with col1:
-        _page_link("encrypt", "Enkripsi batch dokumen", ":material/lock:")
+        _page_link("encrypt", "Enkripsi dokumen", ":material/lock:")
     with col2:
-        _page_link("decrypt", "Dekripsi & verifikasi", ":material/lock_open:")
+        _page_link("decrypt", "Dekripsi dokumen", ":material/lock_open:")
     with col3:
         _page_link("activity", "Riwayat & laporan", ":material/monitoring:")
 
-    section_heading(None, "Alur hybrid encryption")
+    section_heading(None, "Cara kerja enkripsi")
     pipeline(
         [
             ("Dokumen", "PDF, gambar, audio, video, dll."),

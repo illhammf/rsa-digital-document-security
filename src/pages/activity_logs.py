@@ -15,7 +15,7 @@ from src.services.report_service import (
     generate_report_csv,
     generate_report_pdf,
 )
-from src.ui.components import empty_state, render_page_header, section_heading, stat_grid
+from src.ui.components import empty_state, render_page_header, stat_grid
 from src.ui.results import render_batch_result
 
 
@@ -24,7 +24,7 @@ ACTION_LABELS = {
     "document_decrypted": "Dekripsi dokumen",
     "operation_failed": "Proses gagal",
     "rsa_key_created": "RSA Key dibuat",
-    "active_key_changed": "Active Key diganti",
+    "active_key_changed": "Key aktif diganti",
     "rsa_key_archived": "RSA Key diarsipkan",
     "rsa_key_unarchived": "RSA Key dipulihkan",
     "rsa_key_deleted": "RSA Key dihapus",
@@ -103,10 +103,10 @@ def _render_live_activity():
 def _batch_label(result: dict) -> str:
     summary = summarize(result)
     return (
-        f"{result.get('operation_label', '-')} · "
-        f"{format_friendly_timestamp(result.get('started_at'))} · "
-        f"{summary['succeeded']}/{summary['total_files']} berhasil · "
-        f"{result.get('batch_id', '-')}"
+        f"{result.get('operation_label', '-')}, "
+        f"{format_friendly_timestamp(result.get('started_at'))}, "
+        f"{summary['succeeded']}/{summary['total_files']} berhasil "
+        f"({result.get('batch_id', '-')})"
     )
 
 
@@ -139,15 +139,11 @@ def _render_batch_history():
 
 def render():
     render_page_header(
-        "Audit trail",
-        "Activity & Reports",
-        "Pantau setiap operasi kriptografi dan buka kembali hasil analisis batch "
-        "sebelumnya, lengkap dengan laporan PDF/CSV yang bisa diunduh ulang.",
-        highlight="Reports",
+        "Riwayat & laporan",
+        "Buka lagi hasil batch sebelumnya, unduh laporannya, dan lihat catatan setiap proses.",
     )
-    tab_history, tab_log = st.tabs(["Riwayat batch & laporan", "Log aktivitas (live)"])
+    tab_history, tab_log = st.tabs(["Riwayat batch & laporan", "Log aktivitas"])
     with tab_history:
         _render_batch_history()
     with tab_log:
-        section_heading(None, "Log aktivitas")
         _render_live_activity()

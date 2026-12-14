@@ -1,7 +1,7 @@
 # Kemajuan Tugas — RSA Digital Document Security
 
 Mata kuliah Kriptografi · Ilham Firmansyah (20240801102)
-Terakhir diperbarui: 14 Desember 2026
+Terakhir diperbarui: 15 Desember 2026
 
 Dokumen ini mencatat revisi dari dosen, apa yang sudah dikerjakan, dan apa
 yang masih bisa ditambahkan. Centang `[x]` = selesai, `[ ]` = belum.
@@ -12,15 +12,15 @@ yang masih bisa ditambahkan. Centang `[x]` = selesai, `[ ]` = belum.
 
 | # | Permintaan dosen | Status | Di mana |
 |---|---|---|---|
-| 1 | Upload lebih dari satu file sekaligus (misal 10) | ✅ Selesai | Halaman **Encrypt Documents** dan **Decrypt Documents**: maks. 10 file per batch |
+| 1 | Upload lebih dari satu file sekaligus (misal 10) | ✅ Selesai | Halaman **Enkripsi** dan **Dekripsi**: maks. 10 file per batch |
 | 2 | Tiap file boleh beda ukuran dan beda format | ✅ Selesai | 26 format (dokumen, gambar, audio, video), maks. 10 MB per file |
 | 3 | Hasil analisis: kapan diupload (tanggal & jam) | ✅ Selesai | Kolom **Waktu upload** per file (presisi milidetik) |
 | 4 | Hasil analisis: berapa lama setiap proses | ✅ Selesai | Durasi per tahap untuk setiap file + grafik batang bertumpuk |
 | 5 | Setelah dekripsi ada kesimpulan | ✅ Selesai | Kartu **Kesimpulan** + tab **Verifikasi integritas** |
 | 6 | Tampilan tabel / mudah dibaca | ✅ Selesai | Tabel, kartu statistik, grafik, dan bar porsi waktu |
-| 7 | Ekspor laporan (PDF atau ZIP) | ✅ Selesai | Tombol **Paket lengkap (.zip)**, **Laporan PDF**, **Data analisis (.csv)** |
+| 7 | Ekspor laporan (PDF atau ZIP) | ✅ Selesai | Tombol **Unduh semua (ZIP)**, **Unduh laporan (PDF)**, **Unduh data (CSV)** |
 | 8 | Isi laporan: nama file, ukuran awal, lama kerja tiap tahap | ✅ Selesai | Bagian 1–2 laporan PDF dan kolom CSV |
-| 9 | Tampilan lebih menarik dan keren | ✅ Selesai | Tema gelap baru, logo, hero header, kartu, pipeline, grafik |
+| 9 | Tampilan lebih menarik dan keren | ✅ Selesai | Tema terang (bisa diganti gelap), logo, kartu, pipeline, grafik |
 
 ### Tahap yang diukur waktunya
 
@@ -56,7 +56,7 @@ yang masih bisa ditambahkan. Centang `[x]` = selesai, `[ ]` = belum.
 | `data_*.csv` | Satu baris per file: nama, format, kategori, status, ukuran, waktu upload/mulai/selesai, durasi tiap tahap (ms), throughput, SHA-256 |
 | `rsadoc_*.zip` | PDF + CSV + `ringkasan.txt` + folder `hasil/` berisi file .rsadoc atau dokumen hasil dekripsi |
 
-Laporan batch lama bisa diunduh ulang di **Activity & Reports → Riwayat batch & laporan**.
+Laporan batch lama bisa diunduh ulang di **Riwayat & Laporan → Riwayat batch & laporan**.
 
 > **Catatan tentang "waktu upload":** aplikasi mencatat kapan file *diterima*
 > oleh aplikasi. Lama transfer jaringan dari browser ke server tidak bisa
@@ -95,7 +95,7 @@ Laporan batch lama bisa diunduh ulang di **Activity & Reports → Riwayat batch 
 
 ```
 app.py                         # entry point Streamlit + sidebar
-assets/logo.svg                # logo aplikasi
+assets/                        # logo tema terang dan gelap
 src/
   aes_manager.py               # AES-256-GCM (dengan AAD)
   rsa_manager.py               # contoh RSA teks (dipakai tes)
@@ -112,12 +112,13 @@ src/
     activity_service.py        # activity log & riwayat batch
     document_limits.py         # batas ukuran & format waktu/ukuran
   ui/
-    styles.py                  # tema/CSS
-    components.py              # hero, kartu, pipeline, kesimpulan
+    theme.py                   # palet terang/gelap
+    styles.py                  # CSS
+    components.py              # judul, kartu, pipeline, kesimpulan
     charts.py                  # grafik Altair
     results.py                 # tampilan hasil batch (dipakai 3 halaman)
   pages/                       # dashboard, encrypt, decrypt, key, activity, about
-tests/                         # 66 tes otomatis (semua lulus)
+tests/                         # 70 tes otomatis (semua lulus)
 ```
 
 ---
@@ -138,18 +139,18 @@ python -m pytest -q
 
 ## 5. Skenario demo untuk presentasi
 
-1. **Key Management**: buat RSA Key baru (password min. 8 karakter).
-2. **Encrypt Documents**: unggah 10 file berbeda (mis. PDF, DOCX, XLSX, JPG, PNG,
+1. **RSA Key**: buat RSA Key baru (password min. 8 karakter).
+2. **Enkripsi**: unggah 10 file berbeda (mis. PDF, DOCX, XLSX, JPG, PNG,
    MP3, WAV, MP4, PPTX, TXT) dengan ukuran beragam. Tunjukkan tabel antrian
    (waktu upload, perkiraan ukuran .rsadoc).
 3. Klik **Enkripsi**, lalu tunjukkan hasilnya: kartu statistik, ringkasan analisis,
-   tab **Waktu per tahap** (grafik), dan unduh **Paket lengkap (.zip)**.
-4. **Decrypt Documents**: unggah file .rsadoc dari folder `hasil/` di ZIP,
+   tab **Waktu per tahap** (grafik), lalu klik **Unduh semua (ZIP)**.
+4. **Dekripsi**: unggah file .rsadoc dari folder `hasil/` di ZIP,
    isi password, klik **Dekripsi**.
 5. Tunjukkan **Kesimpulan** dan tab **Verifikasi integritas** (SHA-256 identik).
 6. *(Opsional)* Buka satu file .rsadoc dengan Notepad, ubah satu huruf pada
    `original_filename`, lalu dekripsi lagi: aplikasi menolaknya. Ini bukti AAD bekerja.
-7. **Activity & Reports**: buka batch sebelumnya dan unduh ulang laporannya.
+7. **Riwayat & Laporan**: buka batch sebelumnya dan unduh ulang laporannya.
 
 ---
 
@@ -168,6 +169,7 @@ python -m pytest -q
 
 | Tanggal | Perubahan |
 |---|---|
+| 15 Des 2026 | Tampilan terang sebagai bawaan dengan pilihan Terang/Gelap di sidebar, halaman RSA Key dirombak (kartu per key, dialog konfirmasi), tombol dan label dirapikan, tombol Kosongkan daftar, grafik lebih terbaca |
 | 14 Des 2026 | Revisi dosen: batch 10 file, analisis waktu per tahap, kesimpulan dekripsi, ekspor PDF/CSV/ZIP, UI baru, format .rsadoc v2 (AAD + SHA-256), perbaikan bug migrasi key & isolasi tes |
 | 8 Des 2026 | Laporan hasil batch awal, update halaman About |
 | 7 Des 2026 | Waktu enkripsi & dekripsi |

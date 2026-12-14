@@ -24,8 +24,8 @@ from src.services.report_service import (
     report_basename,
 )
 from src.ui.charts import size_comparison_chart, stage_breakdown_chart
+from src.ui.theme import palette
 from src.ui.components import (
-    STAGE_COLORS,
     conclusion_card,
     section_heading,
     segmented_bar,
@@ -129,14 +129,15 @@ def _integrity_rows(result: dict) -> list[dict]:
 
 def _download_row(result: dict, exports: dict, key_prefix: str):
     basename = report_basename(result)
-    zip_label = (
-        "Paket lengkap (.zip) — file hasil + laporan"
+    section_heading(None, "Unduh hasil")
+    st.caption(
+        "ZIP berisi file hasil, laporan PDF, dan data CSV."
         if exports.get("has_files")
-        else "Paket laporan (.zip) — PDF + CSV"
+        else "ZIP berisi laporan PDF dan data CSV."
     )
-    columns = st.columns([1.5, 1, 1])
+    columns = st.columns(3)
     columns[0].download_button(
-        zip_label,
+        "Unduh semua (ZIP)",
         data=exports["zip"],
         file_name=f"rsadoc_{basename}.zip",
         mime="application/zip",
@@ -147,7 +148,7 @@ def _download_row(result: dict, exports: dict, key_prefix: str):
         width="stretch",
     )
     columns[1].download_button(
-        "Laporan PDF",
+        "Unduh laporan (PDF)",
         data=exports["pdf"],
         file_name=f"laporan_{basename}.pdf",
         mime="application/pdf",
@@ -157,7 +158,7 @@ def _download_row(result: dict, exports: dict, key_prefix: str):
         width="stretch",
     )
     columns[2].download_button(
-        "Data analisis (.csv)",
+        "Unduh data (CSV)",
         data=exports["csv"],
         file_name=f"data_{basename}.csv",
         mime="text/csv",
@@ -242,7 +243,7 @@ def render_batch_result(
             stage_labels = result.get("stage_labels", {})
             segmented_bar(
                 [
-                    (label, summary["stage_shares"].get(name, 0.0), STAGE_COLORS[i % len(STAGE_COLORS)])
+                    (label, summary["stage_shares"].get(name, 0.0), palette()["stages"][i % 5])
                     for i, (name, label) in enumerate(stage_labels.items())
                 ]
             )
