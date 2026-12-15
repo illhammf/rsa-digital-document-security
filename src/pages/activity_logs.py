@@ -2,7 +2,12 @@ from datetime import datetime
 
 import streamlit as st
 
-from src.services.activity_service import get_activity, get_batch_results
+from src.services.activity_service import (
+    ACTION_LABELS,
+    activity_status,
+    get_activity,
+    get_batch_results,
+)
 from src.services.analysis_service import summarize
 from src.services.document_limits import (
     format_duration,
@@ -17,18 +22,6 @@ from src.services.report_service import (
 )
 from src.ui.components import empty_state, render_page_header, stat_grid
 from src.ui.results import render_batch_result
-
-
-ACTION_LABELS = {
-    "document_encrypted": "Enkripsi dokumen",
-    "document_decrypted": "Dekripsi dokumen",
-    "operation_failed": "Proses gagal",
-    "rsa_key_created": "RSA Key dibuat",
-    "active_key_changed": "Key aktif diganti",
-    "rsa_key_archived": "RSA Key diarsipkan",
-    "rsa_key_unarchived": "RSA Key dipulihkan",
-    "rsa_key_deleted": "RSA Key dihapus",
-}
 
 
 @st.fragment(run_every="5s")
@@ -47,13 +40,15 @@ def _render_live_activity():
             {"label": "Dekripsi berhasil", "value": count("document_decrypted"), "tone": "info"},
             {"label": "Proses gagal", "value": count("operation_failed"),
              "tone": "bad" if count("operation_failed") else "good"},
+            {"label": "File ditolak", "value": count("document_rejected"),
+             "tone": "warn" if count("document_rejected") else "good"},
             {"label": "Total aktivitas", "value": len(activities), "tone": "violet"},
         ]
     )
 
     selected_filter = st.segmented_control(
         "Filter aktivitas",
-        options=["Semua", "Enkripsi", "Dekripsi", "Key", "Gagal"],
+        options=["Semua", "Enkripsi", "Dekripsi", "Key", "Gagal", "Ditolak"],
         default="Semua",
         key="activity_log_filter",
     )
@@ -70,6 +65,8 @@ def _render_live_activity():
             continue
         if selected_filter == "Gagal" and action != "operation_failed":
             continue
+        if selected_filter == "Ditolak" and action != "document_rejected":
+            continue
 
         details = item.get("details") if isinstance(item.get("details"), dict) else {}
         duration = details.get("duration_seconds")
@@ -77,7 +74,7 @@ def _render_live_activity():
             {
                 "Waktu": format_local_timestamp(item.get("timestamp")),
                 "Aktivitas": ACTION_LABELS.get(action, action),
-                "Status": "❌ Gagal" if action == "operation_failed" else "✅ Berhasil",
+                "Status": activity_status(action),
                 "File": details.get("filename", "-"),
                 "Ukuran masuk": (
                     format_file_size(details["input_size_bytes"])

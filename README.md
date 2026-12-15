@@ -41,12 +41,14 @@ laporan.
 
 | Fitur | Keterangan |
 |---|---|
-| Enkripsi & dekripsi batch | Hingga **10 file** sekaligus, format dan ukuran boleh berbeda |
-| Banyak format | Dokumen, gambar, audio, dan video (maks. **10 MB** per file) |
+| Enkripsi & dekripsi batch | Maks. **10 file per kategori** (Dokumen, Gambar, Audio, Video), jadi hingga **40 file** sekaligus; format dan ukuran boleh dicampur |
+| Banyak format | Dokumen, gambar, audio, dan video (maks. **10 MB** per file, **15 MB** per paket `.rsadoc`) |
+| Penanganan file ditolak | File yang melanggar batas tidak diproses. Aplikasi menampilkan alasannya, **kenapa ditolak**, dan **apa yang bisa dilakukan**; file lain tetap diproses |
 | Analisis per file | Waktu upload, jam mulai/selesai, ukuran sebelum dan sesudah, durasi tiap tahap |
-| Kesimpulan otomatis | Ringkasan hasil, tahap paling berat, file tercepat dan terlama |
+| Rekap per kategori | Jumlah file (berhasil, gagal, ditolak), ukuran, total dan rata-rata waktu, throughput, dan tahap terberat tiap kategori |
+| Kesimpulan otomatis | Ringkasan hasil, perbandingan antar kategori, tahap paling berat, file tercepat dan terlama |
 | Verifikasi integritas | Tag AES-GCM dan pencocokan hash SHA-256 |
-| Ekspor laporan | **PDF**, **CSV**, dan **ZIP** (laporan + file hasil) |
+| Ekspor laporan | **PDF** berisi rekap dan penjelasan, **CSV** per file dan per kategori, **ZIP** (laporan + file hasil per kategori) |
 | Multi RSA Key | Buat, jadikan aktif, arsipkan, pulihkan, dan hapus key |
 | Riwayat | Activity log dan laporan batch lama yang bisa diunduh ulang |
 
@@ -58,6 +60,24 @@ laporan.
 | Gambar | `.png` `.jpg` `.jpeg` `.bmp` `.webp` `.gif` |
 | Audio | `.mp3` `.wav` `.ogg` `.m4a` `.flac` |
 | Video | `.mp4` `.mov` `.avi` `.mkv` `.webm` |
+
+**Batas upload dan file yang ditolak**
+
+Aplikasi memeriksa setiap file sebelum diproses. File yang melanggar batas
+ditandai **⛔ Ditolak** di daftar antrian, tidak dibaca sama sekali, dan tetap
+tercatat di laporan beserta alasannya.
+
+| Kenapa ditolak | Yang bisa dilakukan |
+|---|---|
+| Lebih dari 10 MB | Kecilkan atau pecah file (kompres PDF, turunkan resolusi gambar/video, ubah audio ke MP3), lalu unggah ulang |
+| Kuota kategori penuh (sudah 10 file) | Proses batch ini dulu, lalu unggah sisanya sebagai batch berikutnya |
+| Format tidak didukung | Ubah ke format di tabel atas (misalnya HEIC ke JPG); file ZIP/RAR diekstrak dulu |
+| File `.rsadoc` di halaman Enkripsi | Paket sudah terenkripsi; buka lewat halaman Dekripsi |
+| Bukan `.rsadoc` di halaman Dekripsi | Unggah file `.rsadoc` dari folder `hasil/` di ZIP enkripsi |
+| Paket lebih dari 15 MB | Paket bukan berasal dari aplikasi ini atau isinya sudah diubah |
+
+File yang ditolak karena format atau ukuran **tidak memakai kuota** kategorinya.
+Saat dekripsi, kuota dihitung dari kategori dokumen asli di dalam paket.
 
 ---
 
@@ -334,11 +354,31 @@ pip install -r requirements.txt
 
 1. **RSA Key:** isi password (minimal 8 karakter) dua kali, lalu klik
    **Buat RSA Key**. Simpan password baik-baik karena **tidak bisa dipulihkan**.
-2. **Enkripsi:** pilih key, unggah hingga 10 file, klik **Enkripsi**.
-3. Klik **Unduh semua (ZIP)**. Folder `hasil/` di dalamnya berisi file `.rsadoc`.
-4. **Dekripsi:** unggah file `.rsadoc`, isi password key, klik **Dekripsi**.
-5. Baca **Kesimpulan** dan tab **Verifikasi integritas**, lalu unduh laporannya.
+2. **Enkripsi:** pilih key, lalu unggah file. Boleh campur, misalnya 10 dokumen,
+   10 foto, 10 musik, dan 10 video sekaligus. Cek daftar antrian dan kartu kuota
+   per kategori; file bertanda **⛔ Ditolak** sudah disertai alasan dan
+   arahannya. Klik **Enkripsi N file**.
+3. Klik **Unduh semua (ZIP)**. Isinya laporan PDF, data CSV, rekap per kategori
+   (`rekap_kategori_*.csv`), dan folder `hasil/<Kategori>/` berisi file `.rsadoc`.
+4. **Dekripsi:** ekstrak ZIP, unggah file `.rsadoc`, isi password key, klik
+   **Dekripsi N paket**.
+5. Baca **Rekap per kategori**, **Kesimpulan**, dan tab **Verifikasi integritas**,
+   lalu unduh laporannya. Pilihan **Tampilkan kategori** di bagian rincian
+   menyaring tabel per kategori.
 6. **Riwayat & Laporan:** buka riwayat batch dan unduh ulang laporan.
+
+**Isi laporan PDF**
+
+| Bagian | Isi |
+|---|---|
+| Halaman depan | Status batch, angka utama, dan cara membaca laporan |
+| Rekap per kategori | Tabel dan grafik per kategori, catatan singkat tiap kategori, baris Total |
+| Rekap per format | Jumlah file dan waktu untuk tiap format (PDF, JPG, MP4, ...) |
+| Detail per file | Dikelompokkan per kategori, lengkap dengan subtotal |
+| Rincian waktu per tahap | Grafik dan tabel tahap kriptografi untuk tiap kategori |
+| Verifikasi integritas | Hasil cek tag AES-GCM dan hash SHA-256 (khusus dekripsi) |
+| File yang ditolak atau gagal | Alasan, kenapa ditolak, dan yang bisa dilakukan |
+| Kesimpulan dan penjelasan istilah | Temuan utama dan arti istilah yang dipakai |
 
 **Tema terang/gelap:** pilih **Terang** atau **Gelap** di bagian **Tampilan** pada
 sidebar. Bawaannya terang. Pilihan berlaku untuk seluruh aplikasi yang sedang
@@ -366,7 +406,7 @@ rsa-digital-document-security/
 │   ├── key_manager.py          # pengelolaan RSA Key
 │   ├── file_manager.py         # format dan kategori file
 │   ├── navigation.py           # daftar halaman
-│   ├── services/               # batch, analisis, laporan, activity log
+│   ├── services/               # aturan upload, batch, analisis, laporan, activity log
 │   ├── ui/                     # tema, komponen, grafik, tampilan hasil
 │   └── pages/                  # halaman aplikasi
 ├── tests/                      # tes otomatis
@@ -387,8 +427,9 @@ python -m pytest -q
 ```
 
 Tes mencakup enkripsi/dekripsi, deteksi manipulasi paket, pengelolaan key,
-proses batch, dan pembuatan laporan. Semua tes memakai folder sementara, jadi
-key dan log asli tidak tersentuh.
+proses batch, kuota per kategori dan penolakan file, rekap per kategori, serta
+pembuatan laporan PDF/CSV/ZIP. Semua tes memakai folder sementara, jadi key dan
+log asli tidak tersentuh.
 
 ---
 
@@ -403,6 +444,8 @@ key dan log asli tidak tersentuh.
 | Port 8501 sudah dipakai | `streamlit run app.py --server.port 8502` |
 | "RSA Key tidak tersedia" saat dekripsi | Paket dibuat dengan key lain (misalnya di komputer lain) |
 | "Verifikasi tag AES-GCM gagal" | Isi atau keterangan paket sudah berubah atau rusak |
+| File bertanda **⛔ Ditolak** | Buka bagian **File yang ditolak**; alasan dan langkah perbaikannya tertulis di sana. Lihat juga tabel batas upload di [bagian 2](#2-fitur) |
+| Ingin memproses lebih dari 10 file satu kategori | Proses 10 file dulu, klik **Kosongkan daftar**, lalu unggah sisanya sebagai batch berikutnya |
 
 ---
 
@@ -414,6 +457,9 @@ key dan log asli tidak tersentuh.
 - Jangan pernah mengunggah folder `keys/` atau file `.pem` ke GitHub.
 - Jika Private Key atau passwordnya hilang, dokumen terenkripsi **tidak bisa dibuka lagi**.
 - Kunci disimpan lokal; backup menjadi tanggung jawab pengguna.
-- Maksimal 10 file per batch, 10 MB per dokumen, 15 MB per paket `.rsadoc`.
+- Maksimal 10 file per kategori (40 file per batch), 10 MB per dokumen, 15 MB
+  per paket `.rsadoc`. Batas upload Streamlit di `.streamlit/config.toml`
+  sengaja dibuat 200 MB supaya file yang terlalu besar tetap sampai ke aplikasi
+  dan bisa dijelaskan alasan penolakannya.
 - File diproses di memori, sehingga belum cocok untuk file sangat besar.
 - Belum ada tanda tangan digital.

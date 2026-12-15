@@ -1,5 +1,7 @@
 from datetime import datetime, timezone
 
+from src.file_manager import SUPPORTED_FILES
+
 
 # Batas dokumen asli yang boleh dienkripsi (per file)
 MAX_FILE_SIZE_MB = 10
@@ -10,7 +12,16 @@ MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024
 MAX_PACKAGE_SIZE_MB = 15
 MAX_PACKAGE_SIZE_BYTES = MAX_PACKAGE_SIZE_MB * 1024 * 1024
 
-MAX_BATCH_FILES = 10
+# Satu batch: maksimal 10 file per kategori, jadi 4 kategori = 40 file.
+CATEGORIES = tuple(SUPPORTED_FILES)  # Dokumen, Gambar, Audio, Video
+MAX_FILES_PER_CATEGORY = 10
+MAX_BATCH_FILES = MAX_FILES_PER_CATEGORY * len(CATEGORIES)
+
+# Batas keras unggahan di browser (harus sama dengan server.maxUploadSize di
+# .streamlit/config.toml). File di atas batas aplikasi (10 MB dokumen, 15 MB
+# paket) tetap diterima sampai batas ini, supaya aplikasi bisa menjelaskan
+# kenapa file ditolak dan apa yang bisa dilakukan.
+UPLOAD_CEILING_MB = 200
 
 # Nama lama, dipertahankan agar kode lama tetap berjalan
 MAX_UPLOAD_SIZE_MB = MAX_FILE_SIZE_MB

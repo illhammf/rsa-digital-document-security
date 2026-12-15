@@ -12,9 +12,11 @@ dataframeHeaderBackgroundColor = "#EEF2F8"
 font = "sans serif"
 
 [server]
-# Batas global upload (MB). Per halaman dibatasi lagi:
-# dokumen asli 10 MB, paket .rsadoc 15 MB (Base64 +-33% lebih besar).
-maxUploadSize = 15
+# Batas teknis upload (MB), harus sama dengan UPLOAD_CEILING_MB di
+# src/services/document_limits.py. Batas aplikasi yang sebenarnya (dokumen
+# 10 MB, paket .rsadoc 15 MB) diperiksa oleh aplikasi sendiri, supaya file
+# yang terlalu besar tetap muncul di daftar beserta alasan dan arahannya.
+maxUploadSize = 200
 
 [browser]
 gatherUsageStats = false

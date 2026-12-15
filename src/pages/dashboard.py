@@ -1,7 +1,12 @@
 import streamlit as st
 
 from src.key_manager import get_active_key_id, list_key_pairs
-from src.services.activity_service import get_activity, get_activity_summary
+from src.services.activity_service import (
+    ACTION_LABELS,
+    activity_status,
+    get_activity,
+    get_activity_summary,
+)
 from src.services.document_limits import format_duration, format_local_timestamp
 from src.ui.components import (
     empty_state,
@@ -10,19 +15,6 @@ from src.ui.components import (
     section_heading,
     stat_grid,
 )
-
-
-ACTION_LABELS = {
-    "document_encrypted": "Enkripsi dokumen",
-    "document_decrypted": "Dekripsi dokumen",
-    "operation_failed": "Proses gagal",
-    "batch_completed": "Batch selesai",
-    "rsa_key_created": "RSA Key dibuat",
-    "active_key_changed": "Key aktif diganti",
-    "rsa_key_archived": "RSA Key diarsipkan",
-    "rsa_key_unarchived": "RSA Key dipulihkan",
-    "rsa_key_deleted": "RSA Key dihapus",
-}
 
 
 def _page_link(name: str, label: str, icon: str):
@@ -55,6 +47,9 @@ def render():
             {"label": "Dokumen didekripsi", "value": summary["decrypted"], "tone": "info"},
             {"label": "Proses gagal", "value": summary["failed"],
              "tone": "bad" if summary["failed"] else "good"},
+            {"label": "File ditolak", "value": summary["rejected"],
+             "tone": "warn" if summary["rejected"] else "good",
+             "hint": "melanggar batas upload"},
             {"label": "Batch tercatat", "value": summary["batches"], "tone": "violet",
              "hint": "laporan bisa diunduh ulang"},
         ]
@@ -100,7 +95,7 @@ def render():
                     if isinstance(details.get("duration_seconds"), (int, float)) else "-"
                 ),
                 "RSA Key": details.get("key_id", "-"),
-                "Status": "❌ Gagal" if action == "operation_failed" else "✅ Berhasil",
+                "Status": activity_status(action),
             }
         )
     st.dataframe(rows, hide_index=True, width="stretch")

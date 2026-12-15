@@ -37,3 +37,22 @@ def test_find_encryption_record_and_batch_results(tmp_path, monkeypatch):
     assert activity_service.find_encryption_record("tidak-ada") is None
     assert activity_service.get_batch_results()[0]["batch_id"] == "b1"
     assert activity_service.get_activity_summary()["batches"] == 1
+
+
+def test_rejected_files_are_counted_and_labelled(tmp_path, monkeypatch):
+    monkeypatch.setattr(activity_service, "ACTIVITY_PATH", Path(tmp_path) / "activity.json")
+
+    activity_service.log_activities(
+        [
+            ("document_rejected", {"filename": "film.mp4", "error": "Ukuran 23.00 MB"}),
+            ("operation_failed", {"filename": "rusak.rsadoc"}),
+            ("document_encrypted", {"filename": "a.pdf"}),
+        ]
+    )
+
+    summary = activity_service.get_activity_summary()
+    assert (summary["rejected"], summary["failed"], summary["encrypted"]) == (1, 1, 1)
+    assert activity_service.ACTION_LABELS["document_rejected"] == "File ditolak"
+    assert activity_service.activity_status("document_rejected") == "⛔ Ditolak"
+    assert activity_service.activity_status("operation_failed") == "❌ Gagal"
+    assert activity_service.activity_status("document_encrypted") == "✅ Berhasil"

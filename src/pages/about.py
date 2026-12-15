@@ -1,8 +1,10 @@
 import streamlit as st
 
 from src.services.document_limits import (
+    CATEGORIES,
     MAX_BATCH_FILES,
     MAX_FILE_SIZE_MB,
+    MAX_FILES_PER_CATEGORY,
     MAX_PACKAGE_SIZE_MB,
 )
 from src.ui.components import render_page_header, section_heading, stat_grid
@@ -39,8 +41,10 @@ def render():
         section_heading(None, "Batas aplikasi")
         st.markdown(
             f"""
-- Maks. **{MAX_BATCH_FILES} file** per batch, **{MAX_FILE_SIZE_MB} MB** per dokumen,
-  **{MAX_PACKAGE_SIZE_MB} MB** per paket .rsadoc
+- Maks. **{MAX_FILES_PER_CATEGORY} file per kategori** ({", ".join(CATEGORIES)}),
+  jadi paling banyak **{MAX_BATCH_FILES} file** per batch
+- Maks. **{MAX_FILE_SIZE_MB} MB** per dokumen dan **{MAX_PACKAGE_SIZE_MB} MB** per paket .rsadoc;
+  file yang melanggar batas ditolak beserta alasan dan arahannya, file lain tetap diproses
 - AES-GCM memberi kerahasiaan dan integritas, **bukan** tanda tangan digital
   (tidak ada non-repudiation)
 - Kunci disimpan lokal di perangkat; backup Private Key dan password tanggung jawab pengguna
@@ -58,6 +62,6 @@ def render():
 5. Paket `.rsadoc` (JSON + Base64) disimpan bersama `key_id`.
 6. Saat dekripsi: Private Key dibuka dengan password, AES key dibuka, ciphertext
    didekripsi sambil memverifikasi tag, lalu SHA-256 hasil dibandingkan dengan aslinya.
-7. Setiap tahap diukur waktunya dan bisa diekspor sebagai laporan PDF, CSV, atau ZIP.
+7. Setiap tahap diukur waktunya, direkap per kategori, dan bisa diekspor sebagai laporan PDF, CSV, atau ZIP.
 """
     )

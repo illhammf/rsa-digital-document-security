@@ -4,12 +4,20 @@ import zipfile
 
 import pytest
 
-from src.services.analysis_service import build_conclusion, summarize, verdict
+from src.services.analysis_service import (
+    build_conclusion,
+    category_recap,
+    summarize,
+    verdict,
+)
 from src.services.report_service import (
     create_report_archive,
+    generate_category_csv,
     generate_report_csv,
     generate_report_pdf,
 )
+from src.services.upload_rules import category_full, too_large, unsupported_format
+from src.ui.results import _scope_hint
 
 
 def _record(index, filename, status="success", size=1000, duration=0.01, **extra):
@@ -123,6 +131,95 @@ def test_archive_contains_reports_and_safe_file_names(encrypt_result):
         assert "laporan_enkripsi_batch123.pdf" in names
         assert "data_enkripsi_batch123.csv" in names
         assert "ringkasan.txt" in names
-        assert archive.read("hasil/01_laporan.pdf.rsadoc") == b"first"
-        assert archive.read("hasil/02_foto.png.rsadoc") == b"second"
+        assert "rekap_kategori_enkripsi_batch123.csv" in names
+        # File hasil dikelompokkan per kategori, nomor sama dengan kolom No di laporan
+        assert archive.read("hasil/Dokumen/01_laporan.pdf.rsadoc") == b"first"
+        assert archive.read("hasil/Dokumen/02_foto.png.rsadoc") == b"second"
         assert all(".." not in name for name in names)
+
+
+def _rejected(index, filename, category, rejection):
+    record = _record(index, filename, status="failed", category=category, duration=0.0)
+    record.update(status="rejected", error=rejection.reason, rejection=rejection.as_dict())
+    return record
+
+
+@pytest.fixture
+def mixed_result(encrypt_result):
+    """Batch campuran: 4 kategori, termasuk file yang ditolak dan gagal."""
+    records = [
+        _record(1, "laporan.pdf", size=2048, duration=0.02),
+        _record(2, "foto.png", category="Gambar", size=4096, duration=0.04),
+        _record(3, "lagu.mp3", category="Audio", size=8192, duration=0.05),
+        _record(4, "klip.mp4", category="Video", size=9000, duration=0.06),
+        _rejected(5, "film.mp4", "Video", too_large(23 * 1024 * 1024, "Video")),
+        _rejected(6, "foto_11.png", "Gambar", category_full("Gambar")),
+        _record(7, "rusak.pdf", status="failed", size=10, duration=0.001,
+                error="Paket tidak valid."),
+    ]
+    return dict(encrypt_result, records=records)
+
+
+def test_category_recap_groups_records_in_fixed_order(mixed_result):
+    recap = category_recap(mixed_result)
+    rows = {row["category"]: row for row in recap["rows"]}
+
+    assert [row["category"] for row in recap["rows"]] == ["Dokumen", "Gambar", "Audio", "Video"]
+    assert (rows["Dokumen"]["total"], rows["Dokumen"]["succeeded"], rows["Dokumen"]["failed"]) == (2, 1, 1)
+    assert (rows["Video"]["succeeded"], rows["Video"]["rejected"]) == (1, 1)
+    assert rows["Gambar"]["rejected"] == 1
+    assert rows["Audio"]["processing_seconds"] == pytest.approx(0.05)
+    total = recap["total"]
+    assert (total["total"], total["succeeded"], total["failed"], total["rejected"]) == (7, 4, 1, 2)
+    assert total["processing_seconds"] == pytest.approx(0.17)
+
+
+def test_verdict_and_conclusion_explain_rejections(mixed_result):
+    head = verdict(mixed_result)
+    assert head["title"] == "4 dari 7 file berhasil dienkripsi, 1 gagal dan 2 ditolak."
+    assert "dari 4 kategori" in head["detail"]
+
+    points = build_conclusion(mixed_result)
+    texts = " ".join(point["text"] for point in points)
+    assert "Rekap per kategori: Dokumen 1 file" in texts
+    assert "1 file ditolak (Lebih dari 10 MB): film.mp4. Kecilkan atau pecah file" in texts
+    assert "1 file ditolak (Kuota Gambar penuh): foto_11.png" in texts
+    assert "rusak.pdf gagal: Paket tidak valid." in texts
+    # Ditolak bukan kesalahan proses: nadanya peringatan, bukan gagal
+    assert {p["tone"] for p in points if "ditolak (" in p["text"]} == {"warn"}
+
+
+def test_scope_hint_does_not_count_unsupported_files_as_a_category(mixed_result):
+    assert _scope_hint(mixed_result["records"]) == "4 kategori, 4 format"
+
+    archive = _rejected(8, "arsip.zip", "Lainnya", unsupported_format("arsip.zip"))
+    records = mixed_result["records"] + [archive]
+    assert _scope_hint(records) == "4 kategori, 4 format, 1 di luar kategori"
+
+
+def test_csv_marks_rejected_files_with_guidance(mixed_result):
+    rows = list(csv.DictReader(io.StringIO(generate_report_csv(mixed_result).decode("utf-8-sig"))))
+    film = next(row for row in rows if row["nama_file"] == "film.mp4")
+    assert film["status"] == "Ditolak"
+    assert "23.00 MB" in film["alasan_gagal"]
+    assert film["arahan"].startswith("Video:")
+    assert film["total_ms"] == "" and film["mulai_proses"] == ""
+
+
+def test_category_csv_has_one_row_per_category_and_total(mixed_result):
+    rows = list(csv.reader(io.StringIO(generate_category_csv(mixed_result).decode("utf-8-sig"))))
+    assert [row[0] for row in rows[1:]] == ["Dokumen", "Gambar", "Audio", "Video", "Total"]
+
+
+def test_pdf_report_handles_forty_files_and_rejections(mixed_result):
+    categories = ["Dokumen", "Gambar", "Audio", "Video"]
+    extensions = {"Dokumen": "pdf", "Gambar": "jpg", "Audio": "mp3", "Video": "mp4"}
+    records = [
+        _record(i + 1, f"file_{i:02d}.{extensions[categories[i % 4]]}",
+                category=categories[i % 4], size=1000 + i, duration=0.01 + i / 1000)
+        for i in range(40)
+    ]
+    records += mixed_result["records"][4:]
+    pdf = generate_report_pdf(dict(mixed_result, records=records))
+    assert pdf.startswith(b"%PDF")
+    assert pdf.count(b"/Type /Page\n") + pdf.count(b"/Type /Page\r") + pdf.count(b"/Type /Page ") >= 3

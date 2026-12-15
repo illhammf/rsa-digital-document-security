@@ -66,6 +66,9 @@ button[data-variant="segmented_control"][aria-checked="true"] * { color: var(--a
     border-radius: 12px;
     padding: 22px;
 }
+/* Teks bawaan "200MB per file" disembunyikan; batas aplikasi yang sebenarnya
+   (10 MB per file, 10 file per kategori) ditulis di bawah kotak upload. */
+[data-testid="stFileUploaderDropzoneInstructions"] { display: none; }
 [data-testid="stForm"],
 [data-testid="stExpander"] details {
     background: var(--surface);
@@ -207,6 +210,67 @@ button[data-variant="segmented_control"][aria-checked="true"] * { color: var(--a
 .c-info { background: var(--accent-soft); color: var(--accent-text); }
 .c-warn { background: var(--warn-soft); color: var(--warn); }
 .c-bad { background: var(--bad-soft); color: var(--bad); }
+
+/* ---------- Kuota per kategori ---------- */
+.quota-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 12px;
+    margin: 4px 0 16px;
+}
+.quota {
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+}
+.quota-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.quota-name { color: var(--text); font-size: 14px; font-weight: 700; }
+.quota-count { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.quota-count b { color: var(--text); font-size: 18px; }
+.quota-bar { height: 6px; margin: 8px 0 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.quota-bar span { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.quota-note { color: var(--muted); font-size: 12.5px; }
+.quota-empty .quota-name { color: var(--muted); }
+.quota-full .quota-note { color: var(--text); font-weight: 600; }
+.quota-warn { border-color: var(--warn); }
+.quota-warn .quota-bar span { background: var(--warn); }
+.quota-warn .quota-note { color: var(--warn); font-weight: 700; }
+
+/* ---------- File ditolak ---------- */
+.reject-panel {
+    margin: 6px 0 16px;
+    border: 1px solid var(--warn);
+    border-radius: 10px;
+    background: var(--surface);
+    overflow: hidden;
+}
+.reject-head { display: flex; align-items: flex-start; gap: 12px; padding: 14px 18px; background: var(--warn-soft); }
+.reject-icon {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border: 2px solid var(--warn);
+    border-radius: 50%;
+    color: var(--warn);
+    font-size: 14px;
+    font-weight: 800;
+}
+.reject-title { color: var(--text); font-size: 16px; font-weight: 750; }
+.reject-sub { color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+.reject-group { padding: 14px 18px; border-top: 1px solid var(--border); color: var(--text); font-size: 14px; line-height: 1.55; }
+.reject-group-title { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 700; }
+.reject-count { padding: 1px 8px; border-radius: 6px; background: var(--warn-soft); color: var(--warn); font-size: 12px; font-weight: 700; }
+.reject-files { margin: 8px 0 10px; padding: 0; list-style: none; }
+.reject-files li { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0; padding: 5px 0; border-bottom: 1px dashed var(--border); }
+.reject-files li:last-child { border-bottom: none; }
+.reject-files .fname { font-weight: 600; overflow-wrap: anywhere; }
+.reject-files .freason { color: var(--muted); }
+.reject-why { margin: 0 0 8px; }
+.reject-steps ul { margin: 4px 0 0; padding-left: 20px; }
+.reject-steps li { margin: 3px 0; }
 
 /* ---------- Bar porsi ---------- */
 .segbar { display: flex; gap: 2px; height: 28px; margin: 4px 0 10px; }

@@ -10,6 +10,29 @@ ACTIVITY_PATH = BASE_DIR / "storage" / "activity.json"
 
 MAX_ACTIVITIES = 500
 
+# Nama aktivitas yang ditampilkan di Dashboard dan Riwayat
+ACTION_LABELS = {
+    "document_encrypted": "Enkripsi dokumen",
+    "document_decrypted": "Dekripsi dokumen",
+    "document_rejected": "File ditolak",
+    "operation_failed": "Proses gagal",
+    "batch_completed": "Batch selesai",
+    "rsa_key_created": "RSA Key dibuat",
+    "active_key_changed": "Key aktif diganti",
+    "rsa_key_archived": "RSA Key diarsipkan",
+    "rsa_key_unarchived": "RSA Key dipulihkan",
+    "rsa_key_deleted": "RSA Key dihapus",
+}
+
+
+def activity_status(action: str) -> str:
+    """Ditolak = dicegah sebelum diproses, Gagal = error saat diproses."""
+    if action == "operation_failed":
+        return "❌ Gagal"
+    if action == "document_rejected":
+        return "⛔ Ditolak"
+    return "✅ Berhasil"
+
 
 def create_activity_log():
     ACTIVITY_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -89,6 +112,10 @@ def get_activity_summary() -> dict:
         "failed": sum(
             1 for item in activities
             if item.get("action") == "operation_failed"
+        ),
+        "rejected": sum(
+            1 for item in activities
+            if item.get("action") == "document_rejected"
         ),
         "batches": sum(
             1 for item in activities

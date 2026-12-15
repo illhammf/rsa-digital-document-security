@@ -120,6 +120,79 @@ def segmented_bar(parts: list[tuple[str, float, str]]):
     )
 
 
+def quota_meters(used: dict[str, int], overflow: dict[str, int], limit: int, categories):
+    """Isi setiap kategori dibanding kuotanya, misalnya Gambar 7/10.
+
+    used: file yang diterima per kategori, overflow: file yang ditolak karena kuota penuh.
+    """
+    cards = []
+    for category in categories:
+        count = used.get(category, 0)
+        extra = overflow.get(category, 0)
+        if extra:
+            note, tone = f"Penuh, {extra} file ditolak", "warn"
+        elif count >= limit:
+            note, tone = "Penuh", "full"
+        elif count:
+            note, tone = f"{limit - count} slot tersisa", "open"
+        else:
+            note, tone = "Belum ada file", "empty"
+        cards.append(
+            f'<div class="quota quota-{tone}" role="listitem">'
+            '<div class="quota-top">'
+            f'<span class="quota-name">{escape(category)}</span>'
+            f'<span class="quota-count"><b>{count}</b> / {limit}</span>'
+            "</div>"
+            f'<div class="quota-bar" role="progressbar" aria-label="Kuota {escape(category)}" '
+            f'aria-valuemin="0" aria-valuemax="{limit}" aria-valuenow="{count}">'
+            f'<span style="width:{min(count / limit, 1) * 100:.0f}%"></span></div>'
+            f'<div class="quota-note">{escape(note)}</div>'
+            "</div>"
+        )
+    _html(
+        '<div class="quota-grid" role="list" aria-label="Kuota file per kategori">'
+        + "".join(cards)
+        + "</div>"
+    )
+
+
+def rejection_panel(groups: list[dict], title: str, intro: str):
+    """File yang ditolak, dikelompokkan per alasan, lengkap dengan arahan.
+
+    groups: hasil upload_rules.group_rejections / analysis_service.rejection_groups.
+    """
+    if not groups:
+        return
+    blocks = []
+    for group in groups:
+        files = "".join(
+            f'<li><span class="fname">{escape(name)}</span>'
+            f'<span class="freason">{escape(reason)}</span></li>'
+            for name, reason in group["files"]
+        )
+        steps = "".join(f"<li>{escape(step)}</li>" for step in group["guidance"])
+        blocks.append(
+            '<div class="reject-group">'
+            f'<div class="reject-group-title">{escape(group["title"])}'
+            f'<span class="reject-count">{len(group["files"])} file</span></div>'
+            f'<ul class="reject-files">{files}</ul>'
+            f'<p class="reject-why"><b>Kenapa ditolak?</b> {escape(group["why"])}</p>'
+            '<div class="reject-steps"><b>Yang bisa dilakukan</b>'
+            f"<ul>{steps}</ul></div>"
+            "</div>"
+        )
+    _html(
+        '<div class="reject-panel" role="region" aria-label="File yang ditolak">'
+        '<div class="reject-head">'
+        '<span class="reject-icon" aria-hidden="true">!</span>'
+        f'<div><div class="reject-title">{escape(title)}</div>'
+        f'<div class="reject-sub">{escape(intro)}</div></div>'
+        "</div>"
+        + "".join(blocks)
+        + "</div>"
+    )
+
+
 def empty_state(title: str, text: str):
     _html(
         f'<div class="empty-state"><div class="big">{escape(title)}</div>'
